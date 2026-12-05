@@ -70,12 +70,10 @@ py -3.11 -m venv .venv
 
 `fetch` freezes the as-of time, discovers the longest common window and saves inputs for both instruments under the specified snapshot ID. Retries resume that acquisition. `verify` uses only that snapshot's saved inputs, including its outage list and contract changes. It writes the report and exits zero only on a gate pass. Record a real pass in `task_state.md` with its interval, snapshot ID and report path.
 
-The public route comparison is an opt-in network test. It requests the same closed BTC swap candles twice using the wire headers for SDK flags 0 and 1, requires comparable timestamps, and prints the OHLCV values and whether they match. Either observation is valid. The public production route supplies research data in both cases.
+The public route comparison is an standalone observation. It requests the same closed BTC swap candles twice using the wire headers for SDK flags 0 and 1, requires comparable timestamps, and prints the OHLCV values and whether they match. Either observation is valid. The public production route supplies research data in both cases.
 
 ```powershell
-$env:OKX_COMPARE_PUBLIC_ROUTES = '1'
-.\.venv\Scripts\python.exe -m pytest -q -s tests/market_data/test_candle_routes.py
-Remove-Item Env:OKX_COMPARE_PUBLIC_ROUTES
+.\.venv\Scripts\python.exe scripts/observe_candle_routes.py
 ```
 
 | Proposed path | Contents |
@@ -114,7 +112,7 @@ def parse_realized_rate(value: str) -> Decimal:
 
 ## Boundaries and open questions
 
-- **Always** acquire from unauthenticated public production endpoints (`flag="0"` in python-okx). Only the isolated comparison test sends the demo header. The repository's demo assertion applies to every client constructed with credentials. Validate REST data against the official historical series before combining sources.
+- **Always** acquire from unauthenticated public production endpoints (`flag="0"` in python-okx). Only the isolated comparison script sends the demo header. The repository's demo assertion applies to every client constructed with credentials. Validate REST data against the official historical series before combining sources.
 - **Ask first** before changing the three-year gate, instrument universe, or source policy to admit paid or third-party data.
 - **Never** use exchange keys, account or order endpoints, Jev, synthetic gap fills, forecast funding as realized funding, or simulated prices in the historical series.
 - **Downstream scope.** The fee-based no-trade labels belong to `signal-dataset`. Multi-seed coin flips, funding on buy-and-hold, maximum drawdown and trade counts belong to `strategy-evaluation`. Stage 1 uses no order-book features. Daily market cap and BTC dominance are deferred for V1. [Module responsibilities](SPEC.md)

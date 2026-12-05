@@ -1,14 +1,12 @@
 """Opt-in comparison of unsigned OKX production and demo candle responses."""
 
 import json
-import os
 from datetime import datetime, timezone
 from decimal import Decimal
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-import pytest
 
 
 def fetch_closed_candles(url: str, flag: str) -> dict[int, tuple[Decimal, ...]]:
@@ -23,7 +21,7 @@ def fetch_closed_candles(url: str, flag: str) -> dict[int, tuple[Decimal, ...]]:
             payload = json.load(response)
     except HTTPError as exc:
         detail = exc.read(400).decode("utf-8", errors="replace")
-        pytest.fail(f"flag={flag}: OKX returned HTTP {exc.code}: {detail}")
+        raise RuntimeError(f"flag={flag}: OKX returned HTTP {exc.code}: {detail}")
     assert payload["code"] == "0", f"flag={flag}: {payload.get('msg')}"
     return {
         int(row[0]): tuple(Decimal(value) for value in row[1:6])
@@ -32,11 +30,7 @@ def fetch_closed_candles(url: str, flag: str) -> dict[int, tuple[Decimal, ...]]:
     }
 
 
-@pytest.mark.skipif(
-    os.environ.get("OKX_COMPARE_PUBLIC_ROUTES") != "1",
-    reason="Set OKX_COMPARE_PUBLIC_ROUTES=1 to query OKX",
-)
-def test_compare_public_candle_routes() -> None:
+def observe_candle_routes() -> None:
     hour_ms = 3_600_000
     last_hour = int(datetime.now(timezone.utc).timestamp()) // 3600
     end_ms = (last_hour - 24) * hour_ms
@@ -55,3 +49,7 @@ def test_compare_public_candle_routes() -> None:
         prod_values = ", ".join(map(str, production[timestamp]))
         demo_values = ", ".join(map(str, demo[timestamp]))
         print(f"{hour} OHLCV match={match} flag=0 [{prod_values}] flag=1 [{demo_values}]")
+
+
+if __name__ == "__main__":
+    observe_candle_routes()

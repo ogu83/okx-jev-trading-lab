@@ -12,9 +12,9 @@ Oguz approved the [Stage 0 plan](tasks/plan.md). Task 1 is complete and ready fo
 - [x] 2026-12-05: kickoff files: CLAUDE.md, IDEA.md, SPEC.md (stub), requirements.md (stub), tasks/plan.md (stub), tasks/todo.md, task_state.md, .hooks/, .claude/settings.json, .gitignore, git init on main
 - [x] Split `book-recorder` from the historical data gate, recorded the Stage 1 requirements by module, and checked the published OKX source limits for the Stage 0 draft.
 - [x] Incorporated documented outage limits, unsigned production acquisition, longest-common-window discovery and effective-dated instrument metadata. Updated the repository's credentialed-client rule.
-- [x] On 2026-12-05 the public candle test passed on Python 3.11. All three BTC-USDT-SWAP bars opening on 2026-12-04 at 11:00, 12:00 and 13:00 UTC returned different OHLCV tuples on flags 0 and 1.
+- [x] On 2026-12-05 the public candle observation ran on Python 3.11. All three BTC-USDT-SWAP bars opening on 2026-12-04 at 11:00, 12:00 and 13:00 UTC returned different OHLCV tuples on flags 0 and 1.
 - [x] Drafted the Stage 0 dependency order, acceptance checks and offline replay procedure.
-- [x] Captured unsigned production instrument metadata for both swaps. Verified all six contract fields and both SHA-256 hashes in the local `data/okx/snapshots/task-1-review/manifest.json`. Six offline instrument tests and the live candle comparison passed on Python 3.11.
+- [x] Captured unsigned production instrument metadata for both swaps. Verified all six contract fields and both SHA-256 hashes in the local `data/okx/snapshots/task-1-review/manifest.json`. Six offline instrument tests passed on Python 3.11.
 
 ## Next step
 Await Oguz's review of task 1 before starting task 2 (historical contract terms).

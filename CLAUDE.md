@@ -16,7 +16,7 @@ Start a stage only after the previous stage's gate passes and the result is reco
 
 ## Hard safety rules (money)
 - **No live trading code path until Stage 4 is explicitly approved by Oguz in chat.** Until then, run the demo-mode assertion on every OKX client constructed with credentials, before its first request (`flag="1"` in python-okx, `OKXEnvironment.DEMO` in NautilusTrader).
-- Historical public market data uses unsigned production GETs with no exchange credentials (`flag="0"` in python-okx). Only the public candle comparison test requests the same sample with `flag="1"`. Its demo response stays outside the research store.
+- Historical public market data uses unsigned production GETs with no exchange credentials (`flag="0"` in python-okx). Only the public candle comparison script requests the same sample with `flag="1"`. Its demo response stays outside the research store.
 - Exchange and Jev keys live only in `.env` (gitignored). Never print, log, commit or paste them. Demo and live keys use different variable names (`OKX_DEMO_*` vs `OKX_LIVE_*`).
 - Claude never places live orders, transfers funds or changes exchange account settings. Oguz does that.
 - Risk firewall is deterministic code that the model and Jev cannot override: isolated margin only, max 3x leverage, 3% margin buffer (avoid OKX error 51008), max position size, daily loss limit, max drawdown kill switch, stale-data guard, max consecutive API errors.

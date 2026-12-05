@@ -3,7 +3,7 @@
 The following tasks implement the approved `market-data` module. Run commands in PowerShell from the repository root. After creating the Python 3.11 venv, set `$stagePython = '.\.venv\Scripts\python.exe'`. Proposed source paths below are relative to `src/okx_lab/market_data/`, and test filenames to `tests/market_data/`. [Stage 0 plan](plan.md) · [Acceptance contract](../SPEC-market-data.md)
 
 - [x] V1 capability map and revised Stage 0 spec approved.
-- [x] Add and run the opt-in public route comparison. Three closed BTC swap candles differed between flag 0 and flag 1 on 2026-12-04 UTC. [Test](../tests/market_data/test_candle_routes.py)
+- [x] Add and run the opt-in public route comparison. Three closed BTC swap candles differed between flag 0 and flag 1 on 2026-12-04 UTC. [Observation](../scripts/observe_candle_routes.py)
 
 ### 1. Capture production instrument metadata
 
@@ -21,7 +21,7 @@ The following tasks implement the approved `market-data` module. Run commands in
 
 - [ ] Inventory both instruments through production REST and official file listings. Probe hourly candles around the earliest funding files and funding/OI immediately inside and outside their retained windows. Save query parameters, statuses, page counts, dates, archive names and fallback outcomes. Preserve a provisional source boundary when evidence is inconclusive.
 - **Depends on** 1. **Files** `sources.py`, `discovery.py`, `test_discovery.py`, REST and catalog fixtures.
-- **Verify** with `& $stagePython -m pytest -q tests/market_data/test_discovery.py`. Exercise older-record cursors, repeated pages, rate limits, empty responses, monthly family listings and an error at a proposed boundary.
+- **Verify** with `& $stagePython -m pytest -q tests/market_data/test_discovery.py`. Exercise older-record cursors, repeated pages, bounded backoff on rate limits and transient failures, retry exhaustion, empty responses, monthly family listings and an error at a proposed boundary.
 
 **Checkpoint after 1 to 3.** Replay the instrument and source fixtures. Inspect the evidence for an early date around March 2022 and a recent date, including which fallback the downloader will attempt.
 
