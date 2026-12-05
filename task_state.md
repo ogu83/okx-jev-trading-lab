@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-05)
-Simplified Task 4 (primary REST 1H candles from `2022-03-01T00:00:00Z`, July 2023+ archive minute overlap cross-check, and measured Dec 18, 2022 trading interruption duration) is complete. The Task 4 checkpoint is ready for review in [tasks/plan.md](tasks/plan.md#checkpoint-after-task-4-candles) and local `runs/stage-0/candles-review.json`. Tasks 7 to 11 remain pending. [Task checklist](tasks/todo.md)
+Tasks 7 (optional OI eligibility) and 8 (evidenced outage intervals and hourly consumer mask) are complete. Checkpoint 7 and 8 is ready for review in [tasks/plan.md](tasks/plan.md#checkpoint-after-tasks-7-and-8) and local `runs/stage-0/oi-review.json` + `runs/stage-0/outages-review.json`. Tasks 9 to 11 (snapshot assembly, offline gate report, and final Stage 0 outcome) remain pending. [Task checklist](tasks/todo.md)
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -21,8 +21,11 @@ Simplified Task 4 (primary REST 1H candles from `2022-03-01T00:00:00Z`, July 202
 - [x] 2026-12-05: Funding checkpoint approved; added `ScheduleException` for `2022-12-18T16:00:00Z -> 18:54:00Z` (`5,222/5,222` valid realized settlements from `2022-03-01T00:00:00Z`) and set `2022-03-01T00:00:00Z` as the approved window start.
 - [x] 2026-12-05: Completed simplified Task 4 (`candles.py`, `test_candles.py`, 36 market-data tests passing). Verified 41,777/41,777 primary REST 1H bars per swap (`2022-03-01T00:00:00Z` to `2026-12-05T17:00:00Z`, zero missing REST hours, zero REST defects), measured the Dec 18, 2022 Alibaba Cloud HK trading halt (`[2022-12-18T08:39:00Z, 2022-12-18T18:50:00Z)` = 611 minutes / 10h 11m merged, 11 affected hourly bars `[08:00Z, 19:00Z)`), and cross-checked 41 monthly archive minute files (`29,975/29,976` BTC and `29,929/29,930` ETH exact OHLCV matches, surfacing 1 single-minute archive volume discrepancy per swap: BTC `2026-08-01T10:00:00Z` `+0.0062%`, ETH `2026-07-28T07:00:00Z` `+0.00044%`).
 
+- [x] 2026-12-05: Task 4 checkpoint approved; raised continuous outage cap from 6h to 12h (keeping 24h total) with dated decision note in `SPEC-market-data.md`, `tasks/plan.md` and `tasks/todo.md`; updated archive candle cross-check rule (`<= 0.01%` vol diff with exact OHLC = logged warning; refreshed `runs/stage-0/candles-review.json` to `valid = true` on both swaps); carried forward `2022-12-18T07:00:00Z` label/lookback nulling and halt exit blocking to `SPEC.md` and `SPEC-market-data.md`.
+- [x] 2026-12-05: Completed Tasks 7 and 8 (`open_interest.py`, `test_open_interest.py`, `outages.py`, `test_outages.py`; 47 market-data tests passing). Verified `oi_feature_eligible = false` (`1,439/41,777` hours per swap, `2026-10-06T18:00:00Z` to `2026-12-05T17:00:00Z`, no catalog backfill) while preserving the full `[2022-03-01T00:00:00Z, 2026-12-05T17:00:00Z)` window; published the versioned outage list and hourly mask (`611m` / `10h 11m` merged distinct outage duration vs. `11` distinct masked UTC hours / `22` instrument-hour rows).
+
 ## Next step
-Await Task 4 checkpoint review before Tasks 7 and 8 (specifically: (a) how to treat the two minor archive-vs-REST volume discrepancies where REST 1H equals REST 1m 100%, and (b) the 10h 11m Dec 18, 2022 continuous halt vs. `SPEC-market-data.md`'s 6-hour continuous outage cap). Evidence is in `tasks/plan.md` and local `runs/stage-0/candles-review.json`.
+Await Checkpoint 7 and 8 review before proceeding with Tasks 9, 10 and 11 (reproducible Parquet snapshot assembly, offline Stage 0 coverage verdict, and final Stage 0 measurement). Evidence is in `tasks/plan.md`, `runs/stage-0/oi-review.json` and `runs/stage-0/outages-review.json`.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features

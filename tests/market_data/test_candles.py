@@ -232,6 +232,85 @@ def test_complete_overlap_disagreement_surfaces_conflict_with_provenance():
     assert conflict["archive_sources"] == ["archive:eth-2025-08.zip"]
 
 
+def test_archive_cross_check_volume_warning_threshold_and_ohlc_strictness():
+    h_warn = utc_ms("2026-08-01T10:00:00+00:00")
+    h_vol_err = utc_ms("2026-08-01T11:00:00+00:00")
+    h_ohlc_err = utc_ms("2026-08-01T12:00:00+00:00")
+
+    rest_rows = parse_rest_candle_rows(
+        [
+            # <= 0.01% volume diff (99995 vs 100000 = 0.005%) with exact OHLC -> warning, valid!
+            make_rest_1h_row(h_warn, "60000", "60100", "59900", "60050", "99995"),
+            # > 0.01% volume diff (99980 vs 100000 = 0.020%) with exact OHLC -> error!
+            make_rest_1h_row(h_vol_err, "60000", "60100", "59900", "60050", "99980"),
+            # 0% volume diff but 0.1 USDT close mismatch -> error!
+            make_rest_1h_row(h_ohlc_err, "60000", "60100", "59900", "60050", "600"),
+        ],
+        "BTC-USDT-SWAP",
+        "rest:btc:p0",
+        contract_size=Decimal("0.01"),
+    )["rows"]
+
+    minute_rows = []
+    # h_warn: archive sum = 100000 (diff = 5 / 100000 = 0.005% <= 0.01%)
+    for m in range(60):
+        vol = "99941" if m == 0 else "1"
+        o = "60000" if m == 0 else "60020"
+        hi = "60100" if m in (10, 59) else "60040"
+        lo = "59900" if m == 20 else "59990"
+        cl = "60050" if m == 59 else "60020"
+        minute_rows.append(("BTC-USDT-SWAP", o, hi, lo, cl, vol, "None", h_warn + m * 60_000, "1"))
+
+    # h_vol_err: archive sum = 100000 (diff = 20 / 100000 = 0.02% > 0.01%)
+    for m in range(60):
+        vol = "99941" if m == 0 else "1"
+        o = "60000" if m == 0 else "60020"
+        hi = "60100" if m in (10, 59) else "60040"
+        lo = "59900" if m == 20 else "59990"
+        cl = "60050" if m == 59 else "60020"
+        minute_rows.append(("BTC-USDT-SWAP", o, hi, lo, cl, vol, "None", h_vol_err + m * 60_000, "1"))
+
+    # h_ohlc_err: archive sum = 600 (exact), but final close = 60050.1 != 60050
+    for m in range(60):
+        o = "60000" if m == 0 else "60020"
+        hi = "60100" if m in (10, 59) else "60040"
+        lo = "59900" if m == 20 else "59990"
+        cl = "60050.1" if m == 59 else "60020"
+        minute_rows.append(("BTC-USDT-SWAP", o, hi, lo, cl, "10", "None", h_ohlc_err + m * 60_000, "1"))
+
+    arch_hours = derive_archive_hours(
+        parse_archive_minute_zip(make_minute_zip(minute_rows), "BTC-USDT-SWAP", "archive:2026-08.zip")["rows"],
+        "BTC-USDT-SWAP",
+    )
+
+    # First check h_warn alone -> passes with 1 warning and 0 conflicts!
+    warn_only = reconcile_candles(
+        inst_id="BTC-USDT-SWAP",
+        rest_rows=[r for r in rest_rows if r["open_time_ms"] == h_warn],
+        archive_hours={"complete_hours": {h_warn: arch_hours["complete_hours"][h_warn]}, "partial_hours": [], "minute_conflicts": []},
+        window_start_ms=h_warn,
+        window_end_ms=h_warn + 3_600_000,
+    )
+    assert warn_only["valid"] is True
+    assert len(warn_only["rows"]) == 1
+    assert warn_only["rows"][0]["volume_contracts"] == Decimal("99995")
+    assert warn_only["overlap"]["warning_count"] == 1
+    assert warn_only["overlap"]["conflict_count"] == 0
+    assert warn_only["warnings"][0]["open_time_ms"] == h_warn
+
+    # Full 3-hour check -> h_vol_err and h_ohlc_err both become conflicts!
+    all_three = reconcile_candles(
+        inst_id="BTC-USDT-SWAP",
+        rest_rows=rest_rows,
+        archive_hours=arch_hours,
+        window_start_ms=h_warn,
+        window_end_ms=h_ohlc_err + 3_600_000,
+    )
+    assert all_three["valid"] is False
+    assert [r["open_time_ms"] for r in all_three["rows"]] == [h_warn]
+    assert [c["open_time_ms"] for c in all_three["conflicts"]] == [h_vol_err, h_ohlc_err]
+
+
 def test_archive_only_hour_does_not_backfill_missing_primary_rest():
     h0 = utc_ms("2024-10-01T00:00:00+00:00")
     minute_rows = [

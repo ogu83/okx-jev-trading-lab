@@ -24,6 +24,7 @@ from .sources import read_public
 
 MINUTE = 60_000
 ARCHIVE_OVERLAP_START_YM = "2023-07"
+ARCHIVE_VOLUME_WARNING_REL_TOL = Decimal("0.0001")  # 0.01%
 
 
 @lru_cache(maxsize=131072)
@@ -478,9 +479,11 @@ def reconcile_candles(
     normalized_rows: list[dict] = []
     valid_by_hour: dict[int, dict] = {}
     conflicts: list[dict] = []
+    warnings: list[dict] = []
 
     compared_count = 0
     agreed_count = 0
+    warning_count = 0
     conflict_count = 0
 
     for h_open in sorted(rest_by_hour):
@@ -507,24 +510,52 @@ def reconcile_candles(
             fields = ("open", "high", "low", "close", "volume_contracts")
             mismatched = [f for f in fields if base[f] != arch_bar[f]]
             if mismatched:
-                conflict_count += 1
-                conflicts.append(
+                base_vol = base["volume_contracts"]
+                arch_vol = arch_bar["volume_contracts"]
+                max_vol = max(base_vol, arch_vol)
+                abs_diff = abs(base_vol - arch_vol)
+                is_minor_vol_warning = (
+                    mismatched == ["volume_contracts"]
+                    and max_vol > 0
+                    and abs_diff <= ARCHIVE_VOLUME_WARNING_REL_TOL * max_vol
+                )
+                if not is_minor_vol_warning:
+                    conflict_count += 1
+                    conflicts.append(
+                        {
+                            "inst_id": inst_id,
+                            "open_time_ms": h_open,
+                            "open_time_utc": ms_to_iso(h_open),
+                            "kind": "rest_archive_mismatch",
+                            "mismatched_fields": mismatched,
+                            "rest": {f: format_decimal(base[f]) for f in fields},
+                            "archive": {f: format_decimal(arch_bar[f]) for f in fields},
+                            "rest_sources": rest_sources,
+                            "archive_sources": arch_bar["sources"],
+                        }
+                    )
+                    continue
+                warning_count += 1
+                warnings.append(
                     {
                         "inst_id": inst_id,
                         "open_time_ms": h_open,
                         "open_time_utc": ms_to_iso(h_open),
-                        "kind": "rest_archive_mismatch",
-                        "mismatched_fields": mismatched,
-                        "rest": {f: format_decimal(base[f]) for f in fields},
-                        "archive": {f: format_decimal(arch_bar[f]) for f in fields},
+                        "kind": "archive_volume_warning",
+                        "rest_volume_contracts": format_decimal(base_vol),
+                        "archive_volume_contracts": format_decimal(arch_vol),
+                        "abs_diff_contracts": format_decimal(abs_diff),
+                        "rel_diff": format_decimal((abs_diff / max_vol).quantize(Decimal("1e-8"))),
                         "rest_sources": rest_sources,
                         "archive_sources": arch_bar["sources"],
                     }
                 )
-                continue
-            agreed_count += 1
-            sources = sorted(set(rest_sources) | set(arch_bar["sources"]))
-            overlap_verified = True
+                sources = sorted(set(rest_sources) | set(arch_bar["sources"]))
+                overlap_verified = True
+            else:
+                agreed_count += 1
+                sources = sorted(set(rest_sources) | set(arch_bar["sources"]))
+                overlap_verified = True
         else:
             sources = rest_sources
             overlap_verified = False
@@ -589,12 +620,14 @@ def reconcile_candles(
         "conflict_hours": sorted(c["open_time_ms"] for c in in_window_conflicts),
         "zero_volume_hour_count": len(zero_volume_hours),
         "zero_volume_runs": _compress_hour_runs(zero_volume_hours),
+        "warnings": warnings,
         "conflicts": conflicts,
         "rest_defects": primary_defects,
         "archive_defects": secondary_defects,
         "overlap": {
             "complete_hours_compared": compared_count,
             "agreed_count": agreed_count,
+            "warning_count": warning_count,
             "conflict_count": conflict_count,
             "partial_archive_hour_count": len(arch_partial),
             "partial_archive_hours": arch_partial,
@@ -969,6 +1002,7 @@ def build_candle_review_report(store: Path, store_manifest: dict, window_start_m
             "overlap": {
                 "complete_hours_compared": reconciled["overlap"]["complete_hours_compared"],
                 "agreed_count": reconciled["overlap"]["agreed_count"],
+                "warning_count": reconciled["overlap"]["warning_count"],
                 "conflict_count": reconciled["overlap"]["conflict_count"],
                 "partial_archive_hour_count": reconciled["overlap"]["partial_archive_hour_count"],
                 "partial_archive_hours": [
@@ -984,6 +1018,7 @@ def build_candle_review_report(store: Path, store_manifest: dict, window_start_m
                 "archive_minute_conflict_count": reconciled["overlap"]["archive_minute_conflict_count"],
                 "unbacked_archive_hour_count": reconciled["overlap"]["unbacked_archive_hour_count"],
             },
+            "warnings": reconciled["warnings"],
             "conflicts": reconciled["conflicts"],
             "rest_defects": reconciled["rest_defects"],
             "archive_defect_count": len(reconciled["archive_defects"]),
