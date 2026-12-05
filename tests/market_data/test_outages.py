@@ -8,7 +8,7 @@ from okx_lab.market_data.outages import (
     OutageRecord,
     classify_hourly_row_for_consumer,
     evaluate_outages,
-    outage_list_digest,
+    outage_list_canonical_digest,
 )
 
 
@@ -106,7 +106,8 @@ def test_shared_outages_count_once_and_single_swap_outage_does_not_mask_other_sw
     assert res_shared["longest_continuous_minutes"] == 611
     assert res_shared["instruments"]["BTC-USDT-SWAP"]["masked_hour_count"] == 11
     assert res_shared["instruments"]["ETH-USDT-SWAP"]["masked_hour_count"] == 11
-    assert len(outage_list_digest(DEFAULT_OUTAGES)) == 64
+    assert res_shared["outage_list_canonical_sha256"] == outage_list_canonical_digest(DEFAULT_OUTAGES)
+    assert len(res_shared["outage_list_canonical_sha256"]) == 64
 
     # Single-swap outage on BTC only must NOT excuse a missing minute/hour on ETH!
     btc_only = [

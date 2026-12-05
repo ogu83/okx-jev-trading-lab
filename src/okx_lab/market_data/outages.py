@@ -117,7 +117,7 @@ def serialize_outage_list(outages: Iterable[OutageRecord]) -> dict:
     }
 
 
-def outage_list_digest(outages: Iterable[OutageRecord]) -> str:
+def outage_list_canonical_digest(outages: Iterable[OutageRecord]) -> str:
     canonical = json.dumps(serialize_outage_list(outages), sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(canonical).hexdigest()
 
@@ -169,12 +169,13 @@ def evaluate_outages(
     required_minute_gaps: dict[str, list[tuple[int, int]]] | None = None,
     missing_funding_settlements: dict[str, list[int]] | None = None,
     observed_funding_settlements: dict[str, list[int]] | None = None,
+    outages_file_sha256: str | None = None,
 ) -> dict:
     if window_start_ms % HOUR != 0 or window_end_ms % HOUR != 0 or window_end_ms < window_start_ms:
         raise ValueError("Outage evaluation window must lie on the UTC hour grid with end >= start")
 
     records = validate_outage_records(outages)
-    digest = outage_list_digest(records)
+    canonical_digest = outage_list_canonical_digest(records)
 
     clipped_all: list[tuple[int, int]] = []
     trading_by_inst: dict[str, list[tuple[int, int]]] = {inst: [] for inst in INSTRUMENTS}
@@ -265,7 +266,8 @@ def evaluate_outages(
 
     return {
         "schema_version": OUTAGE_SCHEMA_VERSION,
-        "outage_list_sha256": digest,
+        "outage_list_canonical_sha256": canonical_digest,
+        "outages_file_sha256": outages_file_sha256,
         "decision_note": BUDGET_DECISION_NOTE,
         "window_start_ms": window_start_ms,
         "window_end_ms": window_end_ms,
@@ -340,16 +342,19 @@ def main(argv: list[str] | None = None) -> None:
 
     list_doc = serialize_outage_list(DEFAULT_OUTAGES)
     list_bytes = (json.dumps(list_doc, indent=2) + "\n").encode("utf-8")
+    list_file_sha256 = hashlib.sha256(list_bytes).hexdigest()
     (args.store / "outages.json").write_bytes(list_bytes)
 
     report = evaluate_outages(
         outages=DEFAULT_OUTAGES,
         window_start_ms=w_start,
         window_end_ms=w_end,
+        outages_file_sha256=list_file_sha256,
     )
     mask_doc = {
         "schema_version": OUTAGE_SCHEMA_VERSION,
-        "outage_list_sha256": report["outage_list_sha256"],
+        "outage_list_canonical_sha256": report["outage_list_canonical_sha256"],
+        "outages_file_sha256": list_file_sha256,
         "window_start_utc": report["window_start_utc"],
         "window_end_utc": report["window_end_utc"],
         "masked_hours_utc": {

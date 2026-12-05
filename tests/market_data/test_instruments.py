@@ -38,7 +38,7 @@ def exchange(monkeypatch):
 def fetch(store: Path, snapshot: str = "review"):
     from okx_lab.market_data.__main__ import main
 
-    main(["fetch", "--window", "longest-common", "--snapshot", snapshot, "--store", str(store)])
+    main(["instruments", "--snapshot", snapshot, "--store", str(store)])
 
 
 def test_fetch_captures_unsigned_production_responses(tmp_path, exchange):
