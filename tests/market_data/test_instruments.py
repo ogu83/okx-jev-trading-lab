@@ -82,7 +82,7 @@ def test_invalid_second_response_leaves_snapshot_retryable(tmp_path, exchange, d
     elif defect == "wrong_swap":
         payload["data"][0]["instId"] = SWAPS[0]
     else:
-        payload = {"code": "50011", "msg": "Rate limit reached", "data": []}
+        payload = {"code": "51000", "msg": "Invalid parameter", "data": []}
     bodies[SWAPS[1]] = json.dumps(payload).encode()
 
     with pytest.raises(SystemExit) as failure:

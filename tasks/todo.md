@@ -19,11 +19,11 @@ The following tasks implement the approved `market-data` module. Run commands in
 
 ### 3. Discover source limits and archive files
 
-- [ ] Inventory both instruments through production REST and official file listings. Probe hourly candles around the earliest funding files and funding/OI immediately inside and outside their retained windows. Save query parameters, statuses, page counts, dates, archive names and fallback outcomes. Preserve a provisional source boundary when evidence is inconclusive.
+- [x] Inventory both instruments through production REST and official file listings. Probe hourly candles around the earliest funding files and funding/OI immediately inside and outside their retained windows. Save query parameters, statuses, page counts, dates, archive names and fallback outcomes. Preserve a provisional source boundary when evidence is inconclusive.
 - **Depends on** 1. **Files** `sources.py`, `discovery.py`, `test_discovery.py`, REST and catalog fixtures.
-- **Verify** with `& $stagePython -m pytest -q tests/market_data/test_discovery.py`. Exercise older-record cursors, repeated pages, bounded backoff on rate limits and transient failures, retry exhaustion, empty responses, monthly family listings and an error at a proposed boundary.
+- **Verify** with `& $stagePython -m pytest -q tests/market_data/test_discovery.py`. Exercise older-record cursors, repeated pages, three total attempts with one- and two-second backoffs on rate limits and transient failures, retry exhaustion, empty responses, monthly family listings and an error at a proposed boundary.
 
-**Checkpoint after 1 to 3.** Replay the instrument and source fixtures. Inspect the evidence for an early date around March 2022 and a recent date, including which fallback the downloader will attempt.
+**Checkpoint after 1 to 3 reached.** Replayed the fixture suite and inspected both instruments at March 2022 and December 2026. The measured source bounds and reproduction commands are in [the plan](plan.md#checkpoint-after-tasks-1-to-3).
 
 ### 4. Reconcile hourly candles and archived minutes
 

@@ -31,3 +31,18 @@ After the public transport exists, contract-history research and source discover
 ## Verification and handoff
 
 Run the focused tests at each checkpoint and the full offline market-data suite before the real acquisition. The final report must show where history starts and ends for each required source, how far the two instruments overlap, what the outage budget consumed, which contract terms changed and whether OI is eligible. A shorter-than-three-year result or an unresolved required gap is a useful Stage 0 finding. Record it as `FAIL` with the reason. The checklist contains the commands and per-task acceptance criteria. [Stage 0 tasks](todo.md)
+
+## Checkpoint after Tasks 1 to 3
+
+Public probes on 2026-12-05 found a closed 1H bar at 2022-03-01 00:00 UTC for both swaps. The earliest sampled BTC and ETH bars were 2019-12-16 06:00 and 2019-12-25 00:00 UTC respectively. Both returned the recent bar opening at 2026-12-05 13:00 UTC. These boundary samples leave intervening continuity for the candle validation task.
+
+On both swaps, paginated funding history ended at 2026-09-02 16:00 UTC and hourly OI at 2026-10-06 15:00 UTC. The OI probe outside 60 days was empty. The funding probe one day outside three calendar months still returned six earlier settlements, illustrating why the downloader measures retention. Both families listed monthly funding files for March 2022 and candidates as early as September 2021. The funding task validates the contents and overlap. The optional OI feature remains subject to the full-window eligibility check.
+
+Reproduce using the Task 1 manifest and the project interpreter:
+
+```powershell
+& $stagePython -m okx_lab.market_data.contract_changes --manifest data/okx/snapshots/task-1-review/manifest.json --at 2022-03-01T00:00:00Z --report runs/stage-0/terms-review.json
+& $stagePython -m okx_lab.market_data.discovery --manifest data/okx/snapshots/task-1-review/manifest.json --report runs/stage-0/discovery-review.json
+```
+
+Repeat `--manifest` to compare observations. Supply `--notices FILE` for an array of instrument-specific official notices. Each record has `inst_id`, `field`, `previous`, `value`, `time` (effective or scheduled), `observed_at`, an OKX `source` URL and `kind` (`effective` or `announced`). Historical terms before the first supporting observation are unknown.
