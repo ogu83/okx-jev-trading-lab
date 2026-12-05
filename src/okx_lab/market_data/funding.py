@@ -34,11 +34,33 @@ class ScheduleRule:
     source: str
 
 
+@dataclass(frozen=True)
+class ScheduleException:
+    scheduled_time_ms: int
+    actual_settlement_time_ms: int
+    inst_ids: tuple[str, ...]
+    source: str
+    reason: str
+
+
 DEFAULT_SCHEDULE: tuple[ScheduleRule, ...] = (
     ScheduleRule(
         effective_from_ms=0,
         interval_hours=8,
         source="https://www.okx.com/docs-v5/en/#public-data-rest-api-get-funding-rate-history",
+    ),
+)
+
+DEFAULT_SCHEDULE_EXCEPTIONS: tuple[ScheduleException, ...] = (
+    ScheduleException(
+        scheduled_time_ms=1671379200000,  # 2022-12-18T16:00:00Z
+        actual_settlement_time_ms=1671389640000,  # 2022-12-18T18:54:00Z
+        inst_ids=("BTC-USDT-SWAP", "ETH-USDT-SWAP"),
+        source="https://www.okx.com/support/hc/en-us/articles/11552626661901",
+        reason=(
+            "OKX Dec 18, 2022 Alibaba Cloud HK Zone C outage delayed the 16:00Z funding "
+            "settlement until trading resumption at 18:54Z"
+        ),
     ),
 )
 
@@ -137,25 +159,51 @@ def expected_schedule_slots(
     return slots
 
 
+def validate_schedule_exceptions(
+    exceptions: Iterable[ScheduleException],
+    inst_id: str,
+) -> dict[int, ScheduleException]:
+    by_actual: dict[int, ScheduleException] = {}
+    seen_scheduled: set[int] = set()
+    for exc in exceptions:
+        if not exc.inst_ids or not isinstance(exc.source, str) or not exc.source.strip():
+            raise ValueError("Each schedule exception requires instrument IDs and an official source")
+        if not isinstance(exc.reason, str) or not exc.reason.strip():
+            raise ValueError("Each schedule exception requires a documented reason")
+        if exc.actual_settlement_time_ms < exc.scheduled_time_ms:
+            raise ValueError("Schedule exception actual settlement time cannot precede scheduled time")
+        if inst_id not in exc.inst_ids:
+            continue
+        if exc.actual_settlement_time_ms in by_actual or exc.scheduled_time_ms in seen_scheduled:
+            raise ValueError(f"Duplicate funding schedule exception for {inst_id}")
+        by_actual[exc.actual_settlement_time_ms] = exc
+        seen_scheduled.add(exc.scheduled_time_ms)
+    return by_actual
+
+
 def match_schedule_slot(
     funding_time_ms: int,
     rules: list[ScheduleRule],
     max_jitter_ms: int = DEFAULT_MAX_JITTER_MS,
-) -> tuple[int | None, int | None]:
+    exceptions_by_actual: dict[int, ScheduleException] | None = None,
+) -> tuple[int | None, int | None, ScheduleException | None]:
+    if exceptions_by_actual and funding_time_ms in exceptions_by_actual:
+        exc = exceptions_by_actual[funding_time_ms]
+        return exc.scheduled_time_ms, funding_time_ms - exc.scheduled_time_ms, exc
     if funding_time_ms < rules[0].effective_from_ms:
-        return None, None
+        return None, None, None
     rule = active_rule_at(funding_time_ms, rules)
     step_ms = rule.interval_hours * HOUR
     candidate_slot = (funding_time_ms // step_ms) * step_ms
     if candidate_slot < rules[0].effective_from_ms:
-        return None, None
+        return None, None, None
     slot_rule = active_rule_at(candidate_slot, rules)
     if slot_rule != rule:
         candidate_slot = rule.effective_from_ms + ((funding_time_ms - rule.effective_from_ms) // step_ms) * step_ms
     offset_ms = funding_time_ms - candidate_slot
     if 0 <= offset_ms <= max_jitter_ms:
-        return candidate_slot, offset_ms
-    return None, None
+        return candidate_slot, offset_ms, None
+    return None, None, None
 
 
 def parse_rest_funding_rows(
@@ -340,10 +388,12 @@ def reconcile_funding(
     window_start_ms: int,
     window_end_ms: int,
     schedule_rules: Iterable[ScheduleRule] = DEFAULT_SCHEDULE,
+    schedule_exceptions: Iterable[ScheduleException] = DEFAULT_SCHEDULE_EXCEPTIONS,
     max_jitter_ms: int = DEFAULT_MAX_JITTER_MS,
     parse_defects: Iterable[dict] = (),
 ) -> dict:
     rules = validate_schedule_rules(schedule_rules, window_start_ms)
+    exceptions_by_actual = validate_schedule_exceptions(schedule_exceptions, inst_id)
     cutoff_ms = three_month_cutoff_ms(as_of_ms)
     defects = list(parse_defects)
 
@@ -351,8 +401,16 @@ def reconcile_funding(
     off_schedule_raw: list[dict] = []
 
     for row in archive_rows:
-        slot_ms, offset_ms = match_schedule_slot(row["funding_time_ms"], rules, max_jitter_ms)
-        tagged = {**row, "role": "archive_primary", "scheduled_time_ms": slot_ms, "execution_offset_ms": offset_ms}
+        slot_ms, offset_ms, matched_exc = match_schedule_slot(
+            row["funding_time_ms"], rules, max_jitter_ms, exceptions_by_actual
+        )
+        tagged = {
+            **row,
+            "role": "archive_primary",
+            "scheduled_time_ms": slot_ms,
+            "execution_offset_ms": offset_ms,
+            "schedule_exception": matched_exc,
+        }
         if slot_ms is None:
             off_schedule_raw.append(tagged)
         else:
@@ -360,8 +418,16 @@ def reconcile_funding(
 
     for row in rest_rows:
         role = "rest_primary" if row["funding_time_ms"] >= cutoff_ms else "rest_cross_check_only"
-        slot_ms, offset_ms = match_schedule_slot(row["funding_time_ms"], rules, max_jitter_ms)
-        tagged = {**row, "role": role, "scheduled_time_ms": slot_ms, "execution_offset_ms": offset_ms}
+        slot_ms, offset_ms, matched_exc = match_schedule_slot(
+            row["funding_time_ms"], rules, max_jitter_ms, exceptions_by_actual
+        )
+        tagged = {
+            **row,
+            "role": role,
+            "scheduled_time_ms": slot_ms,
+            "execution_offset_ms": offset_ms,
+            "schedule_exception": matched_exc,
+        }
         if slot_ms is None:
             if role == "rest_primary":
                 off_schedule_raw.append(tagged)
@@ -442,6 +508,8 @@ def reconcile_funding(
                 extra_retention_agreed += 1
 
         settlement_time_ms = max(o["settlement_time_ms"] for o in obs)
+        exc_objs = {o["schedule_exception"] for o in obs if o["schedule_exception"] is not None}
+        matched_exc = next(iter(exc_objs), None)
         record = {
             "inst_id": inst_id,
             "scheduled_time_ms": slot_ms,
@@ -450,6 +518,7 @@ def reconcile_funding(
             "realized_rate": rate,
             "primary_origin": "archive" if arch_obs else "rest",
             "overlap_verified": has_both,
+            "schedule_exception_source": matched_exc.source if matched_exc else None,
             "sources": sorted({o["source"] for o in obs}),
         }
         normalized_rows.append(record)
@@ -474,6 +543,21 @@ def reconcile_funding(
     expected_slots = expected_schedule_slots(window_start_ms, window_end_ms, rules)
     missing_settlements = [slot for slot in expected_slots if slot not in valid_by_slot]
     in_window_rows = [r for r in normalized_rows if window_start_ms <= r["scheduled_time_ms"] < window_end_ms]
+    non_exception_in_window = [r for r in in_window_rows if r["schedule_exception_source"] is None]
+    applied_exceptions = [
+        {
+            "inst_id": inst_id,
+            "scheduled_time_ms": r["scheduled_time_ms"],
+            "scheduled_time_utc": ms_to_iso(r["scheduled_time_ms"]),
+            "settlement_time_ms": r["settlement_time_ms"],
+            "settlement_time_utc": ms_to_iso(r["settlement_time_ms"]),
+            "realized_rate": format_decimal(r["realized_rate"]),
+            "source": r["schedule_exception_source"],
+            "outage_budget_ms": 0,
+        }
+        for r in in_window_rows
+        if r["schedule_exception_source"] is not None
+    ]
     in_window_off_schedule = [
         o for o in off_schedule_settlements if window_start_ms <= o["settlement_time_ms"] < window_end_ms
     ]
@@ -521,8 +605,9 @@ def reconcile_funding(
         "rows": normalized_rows,
         "expected_count": len(expected_slots),
         "observed_in_window_count": len(in_window_rows),
-        "jittered_in_window_count": sum(1 for r in in_window_rows if r["execution_offset_ms"] > 0),
-        "max_execution_offset_ms": max((r["execution_offset_ms"] for r in in_window_rows), default=0),
+        "jittered_in_window_count": sum(1 for r in non_exception_in_window if r["execution_offset_ms"] > 0),
+        "max_execution_offset_ms": max((r["execution_offset_ms"] for r in non_exception_in_window), default=0),
+        "applied_schedule_exceptions": applied_exceptions,
         "missing_settlements": missing_settlements,
         "off_schedule_settlements": off_schedule_settlements,
         "conflicts": conflicts,
@@ -788,7 +873,9 @@ def build_funding_review_report(store: Path, manifest: dict, window_start_ms: in
             ym = arch_meta["filename"].removeprefix(f"{inst_id}-fundingrates-").removesuffix(".zip")
             stamps = sorted(r["funding_time_ms"] for r in parsed["rows"])
             file_slots = [
-                match_schedule_slot(ts, list(DEFAULT_SCHEDULE))[0]
+                match_schedule_slot(
+                    ts, list(DEFAULT_SCHEDULE), DEFAULT_MAX_JITTER_MS, validate_schedule_exceptions(DEFAULT_SCHEDULE_EXCEPTIONS, inst_id)
+                )[0]
                 for ts in stamps
             ]
             valid_slots = {s for s in file_slots if s is not None}
@@ -877,8 +964,9 @@ def build_funding_review_report(store: Path, manifest: dict, window_start_ms: in
                 "window_end_utc": ms_to_iso(latest_closed_hour_ms),
                 "expected_count": feb25_eval["expected_count"],
                 "observed_in_window_count": feb25_eval["observed_in_window_count"],
+                "applied_schedule_exceptions": feb25_eval["applied_schedule_exceptions"],
                 "missing_settlements_utc": [ms_to_iso(t) for t in feb25_eval["missing_settlements"]],
-                "valid_without_outage_mask": feb25_eval["valid"],
+                "valid": feb25_eval["valid"],
             },
             "from_window_start": {
                 "window_start_utc": ms_to_iso(window_start_ms),
@@ -887,9 +975,10 @@ def build_funding_review_report(store: Path, manifest: dict, window_start_ms: in
                 "observed_in_window_count": march_eval["observed_in_window_count"],
                 "jittered_in_window_count": march_eval["jittered_in_window_count"],
                 "max_execution_offset_ms": march_eval["max_execution_offset_ms"],
+                "applied_schedule_exceptions": march_eval["applied_schedule_exceptions"],
                 "missing_settlements_utc": [ms_to_iso(t) for t in march_eval["missing_settlements"]],
                 "boundary_evidence": march_eval["boundary_evidence"],
-                "valid_without_outage_mask": march_eval["valid"],
+                "valid": march_eval["valid"],
             },
             "from_2022_12_19": {
                 "window_start_utc": ms_to_iso(post_outage_start_ms),

@@ -7,6 +7,8 @@ import httpx
 import pytest
 
 from okx_lab.market_data.funding import (
+    DEFAULT_SCHEDULE_EXCEPTIONS,
+    ScheduleException,
     ScheduleRule,
     acquire_or_load_funding_store,
     build_funding_review_report,
@@ -282,25 +284,62 @@ def test_subminute_jitter_preserves_settlement_time_while_delayed_outage_settlem
         "archive:2022-12.zip",
     )["rows"]
 
-    result = reconcile_funding(
+    # Without a documented schedule exception, +2h54m delayed settlement is flagged as missing + off-schedule.
+    unevidenced = reconcile_funding(
         inst_id="ETH-USDT-SWAP",
         archive_rows=arch,
         rest_rows=[],
         as_of_ms=as_of,
         window_start_ms=t_08_sched,
         window_end_ms=utc_ms("2022-12-19T01:00:00+00:00"),
+        schedule_exceptions=(),
     )
-    by_slot = {r["scheduled_time_ms"]: r for r in result["rows"]}
-    # +61s and +1s satisfy their 08:00 and 00:00 scheduled slots while preserving actual settlement_time_ms.
+    by_slot = {r["scheduled_time_ms"]: r for r in unevidenced["rows"]}
     assert by_slot[t_08_sched]["settlement_time_ms"] == t_08_actual
     assert by_slot[t_08_sched]["execution_offset_ms"] == 61_000
     assert by_slot[t_00_sched]["settlement_time_ms"] == t_00_actual
     assert by_slot[t_00_sched]["execution_offset_ms"] == 1_000
+    assert unevidenced["missing_settlements"] == [t_16_sched]
+    assert [o["settlement_time_ms"] for o in unevidenced["off_schedule_settlements"]] == [t_16_delayed]
+    assert unevidenced["valid"] is False
 
-    # +2h54m delayed settlement does NOT silently fill 16:00:00Z; both missing 16:00Z and off-schedule 18:54Z are surfaced.
-    assert result["missing_settlements"] == [t_16_sched]
-    assert [o["settlement_time_ms"] for o in result["off_schedule_settlements"]] == [t_16_delayed]
-    assert result["valid"] is False
+    # With the documented OKX Alibaba Cloud HK schedule exception, 18:54Z is a valid realized event at its actual time.
+    evidenced = reconcile_funding(
+        inst_id="ETH-USDT-SWAP",
+        archive_rows=arch,
+        rest_rows=[],
+        as_of_ms=as_of,
+        window_start_ms=t_08_sched,
+        window_end_ms=utc_ms("2022-12-19T01:00:00+00:00"),
+        schedule_exceptions=DEFAULT_SCHEDULE_EXCEPTIONS,
+    )
+    assert evidenced["valid"] is True
+    assert evidenced["missing_settlements"] == []
+    assert evidenced["off_schedule_settlements"] == []
+    ev_slot = {r["scheduled_time_ms"]: r for r in evidenced["rows"]}[t_16_sched]
+    assert ev_slot["settlement_time_ms"] == t_16_delayed
+    assert ev_slot["realized_rate"] == Decimal("-0.0002")
+    assert ev_slot["schedule_exception_source"] == "https://www.okx.com/support/hc/en-us/articles/11552626661901"
+    assert evidenced["applied_schedule_exceptions"][0]["outage_budget_ms"] == 0
+
+    with pytest.raises(ValueError):
+        reconcile_funding(
+            inst_id="ETH-USDT-SWAP",
+            archive_rows=arch,
+            rest_rows=[],
+            as_of_ms=as_of,
+            window_start_ms=t_08_sched,
+            window_end_ms=utc_ms("2022-12-19T01:00:00+00:00"),
+            schedule_exceptions=[
+                ScheduleException(
+                    scheduled_time_ms=t_16_sched,
+                    actual_settlement_time_ms=t_16_delayed,
+                    inst_ids=("ETH-USDT-SWAP",),
+                    source="",
+                    reason="missing source URL",
+                )
+            ],
+        )
 
 
 def test_unverifiable_schedule_rule_is_rejected():
@@ -410,7 +449,7 @@ def test_offline_store_verification_detects_checksum_tampering(tmp_path):
     loaded = acquire_or_load_funding_store(store=tmp_path, discovery_path=None, offline=True)
     report = build_funding_review_report(tmp_path, loaded, window_start_ms=t0)
     assert report["instruments"]["BTC-USDT-SWAP"]["overlap"]["agreed_count"] == 1
-    assert report["instruments"]["ETH-USDT-SWAP"]["from_window_start"]["valid_without_outage_mask"] is True
+    assert report["instruments"]["ETH-USDT-SWAP"]["from_window_start"]["valid"] is True
 
     # Tamper with an archive file and verify offline rebuild rejects the corrupted checksum.
     (tmp_path / "BTC-USDT-SWAP" / "archives" / "BTC-USDT-SWAP-fundingrates-2026-12.zip").write_bytes(b"corrupt")

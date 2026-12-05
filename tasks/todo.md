@@ -31,15 +31,15 @@ The following tasks implement the approved `market-data` module. Run commands in
 - **Depends on** 3. **Files** `funding.py`, `test_funding.py`, funding REST and archive fixtures.
 - **Verify** with `& $stagePython -m pytest -q tests/market_data/test_funding.py`. Cover negative, zero, scientific-notation, forecast-only and missing rates, a dated interval change, sub-minute execution timestamp offsets, REST rows beyond three-month retention as cross-check only, and identical and conflicting overlaps.
 
-**Checkpoint after 6 (funding) reached.** Verified all 60 monthly funding archives and 283 paginated REST settlements per swap, with identical SHA-256 offline replay in `runs/stage-0/funding-review.json` and `runs/stage-0/funding-replay.json`. Detailed findings and reproduction commands are in [the plan](plan.md#checkpoint-after-task-6-funding).
+**Checkpoint after 6 (funding) approved (2026-12-05).** Verified all 60 monthly funding archives and 283 paginated REST settlements per swap, with identical SHA-256 offline replay in `runs/stage-0/funding-review.json` and `runs/stage-0/funding-replay.json`. Approved decisions: use `2022-03-01T00:00:00Z` as the window start (first complete archive month, keeping 2022 LUNA and FTX regimes); record the `2022-12-18T18:54:00Z` settlement at its actual time under a documented OKX Alibaba Cloud HK outage schedule exception (valid realized event, zero outage budget consumed); add the Dec 18, 2022 trading interruption to Task 8's outage list with duration measured from Task 4 candle data. Detailed findings and reproduction commands are in [the plan](plan.md#checkpoint-after-task-6-funding-approved-2026-12-05).
 
 ### 4. Validate hourly candles and cross-check overlap minutes
 
-- [ ] Normalize confirmed production REST 1H bars as the primary candle source. Cross-check complete 60-minute archive hours (from July 2023 onward) in matching contract units over the overlap only; retain partial-hour and missing-minute diagnostics without failing the Stage 0 gate on missing archive minutes. Collapse equal overlaps and surface OHLCV disagreements on complete cross-check hours.
+- [x] Normalize confirmed production REST 1H bars from `2022-03-01T00:00:00Z` as the primary candle source. Cross-check complete 60-minute archive hours (from July 2023 onward) in matching contract units over the overlap only; retain partial-hour and missing-minute diagnostics without failing the Stage 0 gate on missing archive minutes. Collapse equal overlaps, surface OHLCV disagreements on complete cross-check hours, and measure the December 18, 2022 trading interruption duration from the candle data for Task 8.
 - **Depends on** 2, 3, 6. **Files** `candles.py`, `test_candles.py`, candle REST and minute-file fixtures.
 - **Verify** with `& $stagePython -m pytest -q tests/market_data/test_candles.py`. Include incomplete REST bars, leap day, conflicting complete overlap hours, and missing archive minutes recorded as non-blocking cross-check diagnostics.
 
-**Checkpoint after 4.** Run the candle and funding tests together. Confirm a complete overlap yields one normalized record, missing archive minutes do not fail primary REST candle coverage, and any OHLCV conflict retains its instrument, timestamp and provenance.
+**Checkpoint after 4 reached.** All 36 `market_data` tests (including candle and funding suites) pass; real REST 1H acquisition (`41,777/41,777` hours/swap) and 41-month archive overlap cross-check (`runs/stage-0/candles-review.json`, identical SHA-256 offline replay in `runs/stage-0/candles-replay.json`) are recorded in [the plan](plan.md#checkpoint-after-task-4-candles).
 
 ### 7. Determine optional OI eligibility
 
@@ -49,8 +49,8 @@ The following tasks implement the approved `market-data` module. Run commands in
 
 ### 8. Publish evidenced outage intervals and the hourly mask
 
-- [ ] Define the versioned outage list with UTC dates, instruments, affected activity and evidence references. Validate scope and merge intervals for the 24-hour total and six-hour continuous limits. Preserve minute-level defects and publish per-instrument hourly availability for downstream null features and labels.
-- **Depends on** 3. **Files** `outages.py`, `test_outages.py`, outage list and minute-gap fixture.
+- [ ] Define the versioned outage list with UTC dates, instruments, affected activity and evidence references, including the December 18, 2022 Alibaba Cloud HK trading interruption with duration measured from Task 4 candle data. Validate scope and merge intervals for the total and continuous outage limits. Preserve minute-level defects and publish per-instrument hourly availability for downstream null features and labels.
+- **Depends on** 3, 4. **Files** `outages.py`, `test_outages.py`, outage list and minute-gap fixture.
 - **Verify** with `& $stagePython -m pytest -q tests/market_data/test_outages.py`. Test exact limits, a one-minute overrun for each limit, shared outages, an outage on only one swap, an uncovered minute in an already masked hour, and trading downtime during a funding settlement. A consumer fixture must distinguish a null label from a no-trade label.
 
 **Checkpoint after 7 and 8.** Confirm OI cannot shorten the window and the hourly mask cannot excuse unlisted minutes. Compare the distinct outage duration with the count of affected hourly rows.
