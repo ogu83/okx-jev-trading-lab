@@ -63,7 +63,7 @@ The following tasks implement the approved `market-data` module. Run commands in
 
 ### 10. Produce the offline Stage 0 verdict
 
-- [ ] From the named snapshot, determine the longest common required-series interval and write the coverage JSON. Account separately for observed rows, known outages, unexplained gaps, conflicts, source limits, historical terms and optional OI. Return zero only for a passing gate.
+- [x] From the named snapshot, determine the longest common required-series interval and write the coverage JSON. Account separately for observed rows, known outages, unexplained gaps, conflicts, source limits, historical terms and optional OI. Return zero only for a passing gate.
 - **Depends on** 9. **Files** `__main__.py`, `coverage.py`, `test_coverage.py`, multi-year boundary fixtures.
 - **Verify** with `& $stagePython -m pytest -q tests/market_data/test_coverage.py`. Test a span longer than three years, an exact three-calendar-year span crossing leap day, one hour short, different instrument starts, and a long history with an internal defect. Offline reruns of the same snapshot must agree.
 
