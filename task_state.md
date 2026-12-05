@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-05)
-Tasks 7 (optional OI eligibility) and 8 (evidenced outage intervals and hourly consumer mask) are complete. Checkpoint 7 and 8 is ready for review in [tasks/plan.md](tasks/plan.md#checkpoint-after-tasks-7-and-8) and local `runs/stage-0/oi-review.json` + `runs/stage-0/outages-review.json`. Tasks 9 to 11 (snapshot assembly, offline gate report, and final Stage 0 outcome) remain pending. [Task checklist](tasks/todo.md)
+**Stage 0 PASS.** Tasks 9, 10 and 11 are complete. Snapshot `stage-0-first` is ready for Stage 0 review.
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -24,8 +24,16 @@ Tasks 7 (optional OI eligibility) and 8 (evidenced outage intervals and hourly c
 - [x] 2026-12-05: Task 4 checkpoint approved; raised continuous outage cap from 6h to 12h (keeping 24h total) with dated decision note in `SPEC-market-data.md`, `tasks/plan.md` and `tasks/todo.md`; updated archive candle cross-check rule (`<= 0.01%` vol diff with exact OHLC = logged warning; refreshed `runs/stage-0/candles-review.json` to `valid = true` on both swaps); carried forward `2022-12-18T07:00:00Z` label/lookback nulling and halt exit blocking to `SPEC.md` and `SPEC-market-data.md`.
 - [x] 2026-12-05: Completed Tasks 7 and 8 (`open_interest.py`, `test_open_interest.py`, `outages.py`, `test_outages.py`; 47 market-data tests passing). Verified `oi_feature_eligible = false` (`1,439/41,777` hours per swap, `2026-10-06T18:00:00Z` to `2026-12-05T17:00:00Z`, no catalog backfill) while preserving the full `[2022-03-01T00:00:00Z, 2026-12-05T17:00:00Z)` window; published the versioned outage list and hourly mask (`611m` / `10h 11m` merged distinct outage duration vs. `11` distinct masked UTC hours / `22` instrument-hour rows).
 
+## Stage 0 measurement (2026-12-05)
+
+- The acquisition froze at **2026-12-05 19:52:23.010 UTC**. The approved common interval is **[2022-03-01 00:00, 2026-12-05 19:00) UTC**. The evidence index is `data/okx/snapshots/stage-0-first/manifest.json`.
+- Each swap has 41,779/41,779 native hourly candles and 5,223/5,223 scheduled realized funding settlements. Both exhibit one accepted archive-only volume warning and zero unresolved required-series gaps. The December 2022 delayed funding settlement is retained at its actual time.
+- The documented outage consumed 611 minutes, within the 12-hour continuous and 24-hour aggregate limits. It masks 11 distinct hours and 22 instrument-hour rows. Open interest covers 1,439 hours per swap and is ineligible for Stage 1.
+- The snapshot contains current contract terms for each instrument and no confirmed historical change notices. Historical terms at the window start remain unknown. Candle volumes are sourced directly in contracts.
+- Both network-blocked verifications returned exit 0 and PASS. `runs/stage-0/coverage.json` and `runs/stage-0/replay.json` match byte-for-byte, SHA-256 `22c1643df6206aaeedeb425c994c98bdbbf0c47e7ee9255aea6b36ecaaf6c3f7`. The outage report, hourly mask and manifest agree on the canonical list digest and the separate file digest. All 56 tests passed.
+
 ## Next step
-Await Checkpoint 7 and 8 review before proceeding with Tasks 9, 10 and 11 (reproducible Parquet snapshot assembly, offline Stage 0 coverage verdict, and final Stage 0 measurement). Evidence is in `tasks/plan.md`, `runs/stage-0/oi-review.json` and `runs/stage-0/outages-review.json`.
+Await Stage 0 review. Stage 1 has not started.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features

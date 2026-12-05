@@ -69,7 +69,7 @@ The following tasks implement the approved `market-data` module. Run commands in
 
 ### 11. Measure the actual Stage 0 outcome
 
-- [ ] Run the offline suite, acquire the longest available history and verify the named snapshot offline. Record the interval, evidence paths, OI eligibility, outage totals, contract changes and pass/fail in `task_state.md`. A failure includes its affected instrument, series, dates and reason.
+- [x] Run the offline suite, acquire the longest available history and verify the named snapshot offline. Record the interval, evidence paths, OI eligibility, outage totals, contract changes and pass/fail in `task_state.md`. A failure includes its affected instrument, series, dates and reason.
 - **Depends on** 10. **Files** `task_state.md` and generated local outputs under `data/okx/` and `runs/stage-0/`.
 - **Verify** using the following commands. Compare the two reports' snapshot ID, bounds, counts and verdict.
 
