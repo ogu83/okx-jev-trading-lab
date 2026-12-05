@@ -23,27 +23,23 @@ The following tasks implement the approved `market-data` module. Run commands in
 - **Depends on** 1. **Files** `sources.py`, `discovery.py`, `test_discovery.py`, REST and catalog fixtures.
 - **Verify** with `& $stagePython -m pytest -q tests/market_data/test_discovery.py`. Exercise older-record cursors, repeated pages, three total attempts with one- and two-second backoffs on rate limits and transient failures, retry exhaustion, empty responses, monthly family listings and an error at a proposed boundary.
 
-**Checkpoint after 1 to 3 reached.** Replayed the fixture suite and inspected both instruments at March 2022 and December 2026. The measured source bounds and reproduction commands are in [the plan](plan.md#checkpoint-after-tasks-1-to-3).
-
-### 4. Reconcile hourly candles and archived minutes
-
-- [ ] Normalize confirmed production bars and derive hourly OHLCV from 60 unique closed archive minutes in matching contract units. Retain source keys, partial hours and individual missing-minute intervals. Collapse equal overlaps and surface disagreements for validation.
-- **Depends on** 2, 3. **Files** `candles.py`, `test_candles.py`, candle REST and minute-file fixtures.
-- **Verify** with `& $stagePython -m pytest -q tests/market_data/test_candles.py`. Include incomplete bars, leap day, conflicting sources and minute-level coverage across an hour boundary.
-
-### 5. Extend early candle coverage where supported
-
-- [ ] For early dates beyond verified hourly REST and minute files, query official per-instrument trade archives. Reconstruct in trade order with historical volume units and compare OHLCV in a native overlap. Publish an earlier bound only with documented file completeness and agreement. Preserve unexplained empty hours.
-- **Depends on** 4. **Files** `candles.py`, `trade_archive.py`, `test_trade_archive.py`, trade archive fixture.
-- **Verify** with `& $stagePython -m pytest -q tests/market_data/test_trade_archive.py`. Reproduce a native bar and report an incomplete partition or unreconcilable overlap.
+**Checkpoint after 1 to 3 approved (2026-12-05).** Replayed the fixture suite and inspected both instruments at March 2022 and December 2026. The measured source bounds and reproduction commands are in [the plan](plan.md#checkpoint-after-tasks-1-to-3-approved-2026-12-05). Approved plan changes: Task 5 moved to the backlog (native REST 1H candles reach December 2019, earlier than any funding coverage); Task 6 runs before Task 4 because funding archives set the window start; REST funding beyond the documented three-month retention is cross-check overlap only; Task 4 uses native REST 1H bars as primary and archive minutes from July 2023 as overlap cross-check only.
 
 ### 6. Reconcile realized funding and its schedule
 
-- [ ] Join paginated REST and official funding files on instrument and settlement time. Validate the signed realized rate, historical schedule and expected events at both boundaries. Surface missing settlements or conflicting rates with source evidence.
+- [x] Verify September 2021 to February 2022 funding files contain `BTC-USDT-SWAP` and `ETH-USDT-SWAP` rows and inspect early continuity. Join paginated REST (`realizedRate`, `fundingTime`) and official funding files (`funding_rate`, `funding_time`) on instrument and settlement slot. Treat REST funding returned beyond the documented three-calendar-month retention window as cross-check overlap only. Validate signed `Decimal` rate agreement in the overlap, reject forecast-only rows, and check the settlement schedule across window boundaries and any interval change. Surface missing or delayed settlements and conflicting rates with source evidence.
 - **Depends on** 3. **Files** `funding.py`, `test_funding.py`, funding REST and archive fixtures.
-- **Verify** with `& $stagePython -m pytest -q tests/market_data/test_funding.py`. Cover negative, zero, forecast-only and missing rates, an interval change, and identical and conflicting overlaps.
+- **Verify** with `& $stagePython -m pytest -q tests/market_data/test_funding.py`. Cover negative, zero, scientific-notation, forecast-only and missing rates, a dated interval change, sub-minute execution timestamp offsets, REST rows beyond three-month retention as cross-check only, and identical and conflicting overlaps.
 
-**Checkpoint after 4 to 6.** Run the candle and funding tests together. Confirm a source overlap yields one normalized record and an unresolved defect retains its instrument, timestamp and provenance.
+**Checkpoint after 6 (funding) reached.** Verified all 60 monthly funding archives and 283 paginated REST settlements per swap, with identical SHA-256 offline replay in `runs/stage-0/funding-review.json` and `runs/stage-0/funding-replay.json`. Detailed findings and reproduction commands are in [the plan](plan.md#checkpoint-after-task-6-funding).
+
+### 4. Validate hourly candles and cross-check overlap minutes
+
+- [ ] Normalize confirmed production REST 1H bars as the primary candle source. Cross-check complete 60-minute archive hours (from July 2023 onward) in matching contract units over the overlap only; retain partial-hour and missing-minute diagnostics without failing the Stage 0 gate on missing archive minutes. Collapse equal overlaps and surface OHLCV disagreements on complete cross-check hours.
+- **Depends on** 2, 3, 6. **Files** `candles.py`, `test_candles.py`, candle REST and minute-file fixtures.
+- **Verify** with `& $stagePython -m pytest -q tests/market_data/test_candles.py`. Include incomplete REST bars, leap day, conflicting complete overlap hours, and missing archive minutes recorded as non-blocking cross-check diagnostics.
+
+**Checkpoint after 4.** Run the candle and funding tests together. Confirm a complete overlap yields one normalized record, missing archive minutes do not fail primary REST candle coverage, and any OHLCV conflict retains its instrument, timestamp and provenance.
 
 ### 7. Determine optional OI eligibility
 
@@ -62,7 +58,7 @@ The following tasks implement the approved `market-data` module. Run commands in
 ### 9. Assemble a reproducible snapshot
 
 - [ ] Complete `fetch --window longest-common`. Freeze the as-of time and acquisition inputs, assemble all series and evidence, verify checksums and publish the snapshot atomically. Interrupt and resume an acquisition, preserving its identity and any previously validated snapshot.
-- **Depends on** 4, 5, 6, 7, 8. **Files** `__main__.py`, `snapshot.py`, `test_snapshot.py`, acquisition fixture.
+- **Depends on** 4, 6, 7, 8. **Files** `__main__.py`, `snapshot.py`, `test_snapshot.py`, acquisition fixture.
 - **Verify** with `& $stagePython -m pytest -q tests/market_data/test_snapshot.py`. Repeated inputs must produce the same normalized rows, provenance and window. A failed replacement must leave prior evidence readable.
 
 ### 10. Produce the offline Stage 0 verdict
@@ -88,6 +84,7 @@ The following tasks implement the approved `market-data` module. Run commands in
 
 ## Project backlog
 
+- [ ] Reconstruct early candles from official tick-trade archives if a future stage needs pre-December-2019 swap bars (dropped from Stage 0 Task 5; native REST 1H candles reach December 2019, earlier than any funding coverage).
 - [ ] Derive the project-wide requirements document from approved module specs.
 - [ ] Plan Stage 1 after the Stage 0 gate and the relevant module spec approvals.
 - [ ] Implement subsequent stages in verified slices under their respective gates.

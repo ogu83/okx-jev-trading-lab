@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-05)
-Oguz approved the [Stage 0 plan](tasks/plan.md). Tasks 1 through 3 are complete. The source discovery checkpoint is ready for review. The full historical acquisition and Stage 0 gate remain pending. [Task checklist](tasks/todo.md)
+Task 6 (realized funding reconciliation and schedule verification) is complete. The funding checkpoint is ready for review in [tasks/plan.md](tasks/plan.md#checkpoint-after-task-6-funding) and local `runs/stage-0/funding-review.json`. Simplified Task 4 (hourly candles and overlap cross-check) and Tasks 7 to 11 remain pending. [Task checklist](tasks/todo.md)
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -15,9 +15,11 @@ Oguz approved the [Stage 0 plan](tasks/plan.md). Tasks 1 through 3 are complete.
 - [x] On 2026-12-05 the public candle observation ran on Python 3.11. All three BTC-USDT-SWAP bars opening on 2026-12-04 at 11:00, 12:00 and 13:00 UTC returned different OHLCV tuples on flags 0 and 1.
 - [x] Drafted the Stage 0 dependency order, acceptance checks and offline replay procedure.
 - [x] Captured unsigned production instrument metadata for both swaps. Verified all six contract fields and both SHA-256 hashes in the local `data/okx/snapshots/task-1-review/manifest.json`. Six offline instrument tests passed on Python 3.11.
+- [x] 2026-12-05: Checkpoint 1 to 3 approved; updated `tasks/plan.md` and `tasks/todo.md` (dropped Task 5 to backlog, moved Task 6 ahead of simplified Task 4, scoped extra REST funding retention and July 2023+ archive minutes to overlap cross-checks).
+- [x] 2026-12-05: Completed Task 6 (`funding.py`, `test_funding.py`, 28 market-data tests passing). Audited all 60 monthly funding ZIPs (5,426 rows/swap) and 283 paginated REST rows/swap (`data/okx/funding-review`, `runs/stage-0/funding-review.json`, offline replay `runs/stage-0/funding-replay.json`): `2021-09` has 90 rows, `2021-10..2021-12` are absent, `2022-01` starts `2022-01-16T16:00:00Z` (45 rows), `2022-02` misses `2022-02-25T08:00:00Z` (83 rows), 267/267 REST-vs-archive overlap settlements match in sign and `Decimal` rate (257 within 3m retention, 10 extra cross-check), and the 8h schedule from `2022-02-25T16:00:00Z` has a single delayed outage settlement (`2022-12-18T16:00:00Z` settled at `2022-12-18T18:54:00Z`) and 4,343/4,343 uninterrupted slots from `2022-12-19T00:00:00Z` onward.
 
 ## Next step
-Await checkpoint review before Task 4. Evidence is in the Stage 0 plan and local runs/stage-0/discovery-review.json.
+Await funding checkpoint review before starting simplified Task 4 (native REST 1H candles + July 2023+ archive minute overlap cross-check). Evidence is in `tasks/plan.md` and local `runs/stage-0/funding-review.json`.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
