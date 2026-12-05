@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-05)
-Oguz approved the [Stage 0 plan](tasks/plan.md). Task 1 is complete and ready for review. The full historical acquisition and Stage 0 gate remain pending. [Task checklist](tasks/todo.md)
+Oguz approved the [Stage 0 plan](tasks/plan.md). Task 1 was approved. Task 2 is complete. The full historical acquisition and Stage 0 gate remain pending. [Task checklist](tasks/todo.md)
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -17,7 +17,7 @@ Oguz approved the [Stage 0 plan](tasks/plan.md). Task 1 is complete and ready fo
 - [x] Captured unsigned production instrument metadata for both swaps. Verified all six contract fields and both SHA-256 hashes in the local `data/okx/snapshots/task-1-review/manifest.json`. Six offline instrument tests passed on Python 3.11.
 
 ## Next step
-Await Oguz's review of task 1 before starting task 2 (historical contract terms).
+Proceed to Task 3, then stop at the source discovery checkpoint.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features

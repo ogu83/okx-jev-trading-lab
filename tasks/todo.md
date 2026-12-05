@@ -13,7 +13,7 @@ The following tasks implement the approved `market-data` module. Run commands in
 
 ### 2. Resolve historical contract terms
 
-- [ ] Record instrument-specific official notices, observations and effective times for changes to `ctVal`, `ctMult`, `tickSz`, `lotSz` and `listTime`. Query terms on either side of a known change. Preserve an uncertain interval when snapshots only bound it. Surface any required normalization that depends on unknown terms.
+- [x] Record instrument-specific official notices, observations and effective times for changes to `ctVal`, `ctMult`, `tickSz`, `lotSz` and `listTime`. Query terms on either side of a known change. Preserve an uncertain interval when snapshots only bound it. Surface any required normalization that depends on unknown terms.
 - **Depends on** 1. **Files** `instruments.py`, `test_contract_changes.py`, dated contract-change fixture.
 - **Verify** with `& $stagePython -m pytest -q tests/market_data/test_contract_changes.py`. Check an effective change, an unconfirmed announcement and a historical period for which only today's terms are known.
 
