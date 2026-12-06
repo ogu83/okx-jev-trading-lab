@@ -146,8 +146,8 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 ### DM2. Fit and predict from the fixed training configuration
 
-- [ ] Run one CPU CatBoost fit per swap-month using depth 4, 300 iterations, learning rate 0.03, L2 regularization 10, and the other pinned parameters. Validate deterministic probability arrays and explicit class-column mapping on fixtures.
-- [ ] Record configured and resolved parameters, version, seed, fold coverage, purge counts, distinct configurations attempted, and fit success and failure counts.
+- [x] Run one CPU CatBoost fit per swap-month using depth 4, 300 iterations, learning rate 0.03, L2 regularization 10, and the other pinned parameters. Validate deterministic probability arrays and explicit class-column mapping on fixtures.
+- [x] Record configured and resolved parameters, version, seed, fold coverage, purge counts, distinct configurations attempted, and fit success and failure counts.
 - **Depends on** DM1. **Files** `model.py`, `test_model.py`. **Verify** with `& $stagePython -m pytest -q tests/direction_model/test_model.py`.
 
 ### DM3. Compute provisional decisions and development diagnostics

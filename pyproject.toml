@@ -10,6 +10,7 @@ dependencies = ["python-okx==0.4.5", "httpx==0.29.0", "pyarrow==26.0.1", "tzdata
 
 [project.optional-dependencies]
 dev = ["pytest==9.2.0"]
+model = ["catboost==1.2.8"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
