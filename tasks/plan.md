@@ -95,3 +95,17 @@ Reproduce and replay offline:
 & $stagePython -m okx_lab.market_data.open_interest --manifest data/okx/snapshots/task-1-review/manifest.json --store data/okx/oi-review --offline --report runs/stage-0/oi-replay.json
 & $stagePython -m okx_lab.market_data.outages --store data/okx/outages-review --report runs/stage-0/outages-review.json
 ```
+
+## Stage 1 signal dataset plan
+
+**Approved.** Build the one-hour dataset defined by the [approved signal dataset spec](../SPEC-signal-dataset.md). Preserve the accepted Stage 0 evidence and use only the frozen `stage-0-first` snapshot. Record the approved cost configuration and exact feature allowlist in the dataset manifest.
+
+| Order | Slice | Depends on | Review evidence |
+|---|---|---|---|
+| SD1 | Read and verify snapshot inputs | Accepted Stage 0 | Stable UTC grid, matched quote-volume rows, mask and source hashes |
+| SD2 | Compute same-swap features | SD1 | Point-in-time fixtures, rolling ratios, strict funding join and post-halt recovery |
+| SD3 | Join peer features and UTC calendar | SD2 | Exact alignment, independent peer nulls and decision-time calendar values |
+| SD4 | Classify forward labels | SD1 | Inclusive 14 bp boundaries, one- and four-hour alignment, and the December 18 regression |
+| SD5 | Publish and replay the dataset | SD3, SD4 | Two matching offline one-hour builds with versioned Parquet and manifests |
+
+SD4 can proceed once SD1 establishes the row and mask contract. Review input provenance, feature windows, peer nulls, funding cutoff and the ±14 bp boundaries together after SD4. SD5 follows checkpoint approval. Record label diagnostics only with the approved frozen configuration. The checklist specifies the acceptance cases and commands. [Stage 1 checklist](todo.md#stage-1-signal-dataset-tasks)

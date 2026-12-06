@@ -88,3 +88,47 @@ The following tasks implement the approved `market-data` module. Run commands in
 - [ ] Derive the project-wide requirements document from approved module specs.
 - [ ] Plan Stage 1 after the Stage 0 gate and the relevant module spec approvals.
 - [ ] Implement subsequent stages in verified slices under their respective gates.
+
+## Stage 1 signal dataset tasks
+
+These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from the repository root. Proposed modules live in `src/okx_lab/signal_dataset/` and tests in `tests/signal_dataset/`. Run the suite after every task and keep one local commit per completed task.
+
+### SD1. Load the frozen snapshot
+
+- [ ] Validate the manifest identity and required checksums for `stage-0-first`. Establish one UTC-grid row per swap and source hour with its decision time, mask and raw quote-volume provenance.
+- [ ] Join confirmed REST `volCcyQuote` by exact instrument and hour after matching OHLC. Exercise equal duplicates, conflicting observations, invalid or missing values, and genuine zero. Prove independence from contract counts and terms.
+- **Depends on** accepted Stage 0. **Files** `inputs.py`, `test_inputs.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset/test_inputs.py`.
+
+### SD2. Build same-swap features
+
+- [ ] Compute the approved returns, range, volatility, volume ratio, range ratio and realized funding feature. Both ratios use the previous 24 hours as their denominator. Test zero and missing denominators, calendar-hour gaps, warm-up, and a lookback still crossing the halt.
+- [ ] Prove close-time eligibility, strict actual-settlement eligibility including delayed funding, and invariance under changes to inputs unavailable at the decision.
+- **Depends on** SD1. **Files** `features.py`, `test_features.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset/test_features.py`.
+
+### SD3. Add exact peer alignment and UTC calendar features
+
+- [ ] Join peer one- and 24-hour returns at the same decision time in both directions. Test an unmasked destination whose peer has a masked intermediate bar or missing hour. Confirm only the affected peer features become null and a masked destination nulls its entire feature row.
+- [ ] Compute hour and weekday from decision time and test UTC midnight and Sunday-to-Monday rollover. Assert the exact approved feature allowlist.
+- **Depends on** SD2. **Files** `features.py`, `test_alignment.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset/test_alignment.py`.
+
+### SD4. Produce cost-aware labels
+
+- [ ] Freeze 5 bp taker fee and 2 bp adverse slippage per fill in versioned configuration. Test exact ±0.0014 returns as `no_trade` and nearest fixture returns just inside and outside both boundaries. Funding cash flows belong to strategy evaluation.
+- [ ] Validate one- and four-hour horizons, decision and label-end times, both swaps' 07:00 UTC outage labels, masked intermediate hours, missing inputs and terminal nulls. Test that a future price change can alter the label without altering features.
+- **Depends on** SD1. **Files** `labels.py`, `test_labels.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset/test_labels.py`.
+
+**Combined checkpoint after SD1–SD4.** Review input provenance, feature windows, peer nulls, the strict funding cutoff and the exact ±14 bp boundaries. SD5 starts after approval.
+
+### SD5. Publish and reproduce the one-hour dataset
+
+- [ ] Implement the offline build CLI. Write versioned Parquet and a manifest with provenance, hashes, allowlist, cost configuration, lookbacks, label-end semantics and null reasons. Preserve all grid rows and enforce stable ordering.
+- [ ] Build twice from the frozen input. Compare logical rows and manifests, inspect both outage labels and confirm expected trainable-row validity. Record the results for dataset review.
+- **Depends on** SD3 and SD4. **Files** `__main__.py`, `dataset.py`, `test_dataset.py`. **Verify** using the commands below.
+
+```powershell
+& $stagePython -m pytest -q
+& $stagePython -m okx_lab.signal_dataset build --snapshot data/okx/snapshots/stage-0-first --horizon-hours 1 --output runs/stage-1/signal-dataset
+& $stagePython -m okx_lab.signal_dataset build --snapshot data/okx/snapshots/stage-0-first --horizon-hours 1 --output runs/stage-1/signal-dataset-replay
+```
+
+**Dataset checkpoint.** Review the one-hour dataset and replay together with per-swap label class counts and valid, masked, missing and window-end counts. These counts are informational. The approved fee and slippage configuration stays frozen.
