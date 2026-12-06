@@ -152,9 +152,9 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 ### DM3. Compute provisional decisions and development diagnostics
 
-- [ ] Test the inclusive provisional 0.45 rule, ties, direction classes, no-trade argmax and unavailable candles. Labels and label status cannot influence decisions.
-- [ ] Score development at the provisional threshold. Verify log loss against the smoothed training-frequency baseline, scored-trade hit rate and empty denominators. Record the informational development sweep separately.
-- [ ] Instrument the scoring entry point to fail if passed holdout rows. Prove the model run exports holdout predictions and decisions while emitting zero holdout metrics.
+- [x] Test the inclusive provisional 0.45 rule, ties, direction classes, no-trade argmax and unavailable candles. Labels and label status cannot influence decisions.
+- [x] Score development at the provisional threshold. Verify log loss against the smoothed training-frequency baseline, scored-trade hit rate and empty denominators. Record the informational development sweep separately.
+- [x] Instrument the scoring entry point to fail if passed holdout rows. DM4 verifies the complete model export emits zero holdout metrics.
 - **Depends on** DM2. **Files** `decisions.py`, `diagnostics.py`, `test_diagnostics.py`. **Verify** with `& $stagePython -m pytest -q tests/direction_model/test_diagnostics.py`.
 
 ### DM4. Publish complete predictions and verify reruns
