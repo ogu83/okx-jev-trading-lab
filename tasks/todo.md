@@ -159,11 +159,11 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 ### DM4. Publish complete predictions and verify reruns
 
-- [ ] Implement `preflight` and `run`. Atomically publish predictions, manifest and development diagnostics on success. Test both periods' complete row coverage, stable ordering and digest verification. Assert the holdout export schema contains no label, label_status or forward_return columns.
-- [ ] Inject a failed or interrupted model run and replay the same fixture successfully. Ensure incomplete output cannot be mistaken for a complete run, and completed artifacts remain intact.
+- [x] Implement `preflight` and `run`. Atomically publish predictions, manifest and development diagnostics on success. Test both periods' complete row coverage, stable ordering and digest verification. Assert the holdout export schema contains no label, label_status or forward_return columns.
+- [x] Inject a failed or interrupted model run and replay the same fixture successfully. Ensure incomplete output cannot be mistaken for a complete run, and completed artifacts remain intact.
 - **Depends on** DM3. **Files** `__main__.py`, `run.py`, `test_run.py`. **Verify** with `& $stagePython -m pytest -q tests/direction_model`.
 
-**Implementation checkpoint.** Verify the fixture exports and scoring isolation before running the approved dataset.
+**Implementation checkpoint.** Synthetic exports passed checksum and replay checks. The holdout schema contains only prediction keys, timestamps, probabilities and decisions. Diagnostics score development only. An interrupted run was successfully replayed. Review before DM5.
 
 ### DM5. Generate the prediction artifact and review development
 
