@@ -49,7 +49,7 @@ Counts are informational. The approved feature allowlist and ±14 bp label band 
 
 ## Next step
 
-The dataset checkpoint is approved. The direction-model spec was approved with amendments. Draft its plan for review. Predicted holdout rows remain unscored until the separate approved evaluation. [Direction-model spec](SPEC-direction-model.md)
+The dataset checkpoint is approved. The direction-model spec was approved with amendments. Its implementation plan is approved. Implement DM1–DM4 with synthetic fixtures and stop before DM5. [Plan](tasks/plan.md#stage-1-direction-model-plan) · [Checklist](tasks/todo.md#stage-1-direction-model-tasks) Predicted holdout rows remain unscored until the separate approved evaluation. [Direction-model spec](SPEC-direction-model.md)
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features

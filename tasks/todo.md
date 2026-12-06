@@ -133,3 +133,47 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 ```
 
 **Dataset checkpoint.** Review the one-hour dataset and replay together with per-swap label class counts and valid, masked, missing and window-end counts. These counts are informational. The approved fee and slippage configuration stays frozen.
+
+## Stage 1 direction-model tasks
+
+These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from the repository root. Run the suite after each task and keep one local commit per completed task.
+
+### DM1. Validate source and construct purged folds
+
+- [ ] Verify the fixed JSON and Parquet hashes against the approved dataset. Validate feature order, UTC timestamps, keys and label alignment before exposing rows to the model.
+- [ ] Create 18 development and 16 holdout calendar folds, with the last fold bounded by the snapshot. Exercise the expanding first fit, both phase boundaries and exact equality at the strict purge cutoff.
+- **Depends on** approved dataset. **Files** `inputs.py`, `splits.py`, `test_inputs.py`, `test_splits.py` under the direction-model source and test directories. **Verify** with `& $stagePython -m pytest -q tests/direction_model/test_inputs.py tests/direction_model/test_splits.py`.
+
+### DM2. Fit and predict from the fixed training configuration
+
+- [ ] Run one CPU CatBoost fit per swap-month using depth 4, 300 iterations, learning rate 0.03, L2 regularization 10, and the other pinned parameters. Validate deterministic probability arrays and explicit class-column mapping on fixtures.
+- [ ] Record configured and resolved parameters, version, seed, fold coverage, purge counts, distinct configurations attempted, and fit success and failure counts.
+- **Depends on** DM1. **Files** `model.py`, `test_model.py`. **Verify** with `& $stagePython -m pytest -q tests/direction_model/test_model.py`.
+
+### DM3. Compute provisional decisions and development diagnostics
+
+- [ ] Test the inclusive provisional 0.45 rule, ties, direction classes, no-trade argmax and unavailable candles. Labels and label status cannot influence decisions.
+- [ ] Score development at the provisional threshold. Verify log loss against the smoothed training-frequency baseline, scored-trade hit rate and empty denominators. Record the informational development sweep separately.
+- [ ] Instrument the scoring entry point to fail if passed holdout rows. Prove the model run exports holdout predictions and decisions while emitting zero holdout metrics.
+- **Depends on** DM2. **Files** `decisions.py`, `diagnostics.py`, `test_diagnostics.py`. **Verify** with `& $stagePython -m pytest -q tests/direction_model/test_diagnostics.py`.
+
+### DM4. Publish complete predictions and verify reruns
+
+- [ ] Implement `preflight` and `run`. Atomically publish predictions, manifest and development diagnostics on success. Test both periods' complete row coverage, stable ordering and digest verification. Assert the holdout export schema contains no label, label_status or forward_return columns.
+- [ ] Inject a failed or interrupted model run and replay the same fixture successfully. Ensure incomplete output cannot be mistaken for a complete run, and completed artifacts remain intact.
+- **Depends on** DM3. **Files** `__main__.py`, `run.py`, `test_run.py`. **Verify** with `& $stagePython -m pytest -q tests/direction_model`.
+
+**Implementation checkpoint.** Verify the fixture exports and scoring isolation before running the approved dataset.
+
+### DM5. Generate the prediction artifact and review development
+
+- [ ] Verify the committed strategy-evaluation protocol fixes the tau grid, selection criterion, trade counting convention, tie-break rule, 200-per-swap minimum and INCONCLUSIVE outcome. Record its commit hash in the run manifest before training. Run preflight and the approved model configuration. Confirm the prediction artifact covers both periods, is hashed, and reports development diagnostics only.
+- **Depends on** DM4 and the predeclared selection protocol. **Verify** with the commands below.
+
+```powershell
+& $stagePython -m pytest -q
+& $stagePython -m okx_lab.direction_model preflight --dataset runs/stage-1/signal-dataset
+& $stagePython -m okx_lab.direction_model run --dataset runs/stage-1/signal-dataset --output runs/stage-1/direction-model
+```
+
+**Development checkpoint.** Review development results and freeze a qualifying threshold under the approved selection rule. The strategy-evaluation plan will cover the separate `score-holdout` command and its atomic one-time claim. Holdout scoring requires both development review approval and strategy-evaluation spec approval.

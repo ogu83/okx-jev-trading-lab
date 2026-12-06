@@ -109,3 +109,19 @@ Reproduce and replay offline:
 | SD5 | Publish and replay the dataset | SD3, SD4 | Two matching offline one-hour builds with versioned Parquet and manifests |
 
 SD4 can proceed once SD1 establishes the row and mask contract. Review input provenance, feature windows, peer nulls, funding cutoff and the ±14 bp boundaries together after SD4. SD5 follows checkpoint approval. Record label diagnostics only with the approved frozen configuration. The checklist specifies the acceptance cases and commands. [Stage 1 checklist](todo.md#stage-1-signal-dataset-tasks)
+
+## Stage 1 direction-model plan
+
+**Approved.** Implement repeatable walk-forward prediction runs and development diagnostics under the [approved direction-model spec](../SPEC-direction-model.md). Holdout predictions are exported and hashed in the model run. The separate one-time scoring command belongs to the strategy-evaluation work and depends on its approved spec.
+
+| Order | Slice | Depends on | Review evidence |
+|---|---|---|---|
+| DM1 | Verify dataset and define folds | Approved signal dataset | Pinned hashes, exact feature order, both split boundaries and strict 24-hour purge |
+| DM2 | Fit and predict with frozen parameters | DM1 | Deterministic CPU fixture, class mapping and per-fold fit audit |
+| DM3 | Apply provisional decisions and score development | DM2 | Threshold and abstention fixtures, known diagnostic values, no holdout scoring |
+| DM4 | Publish and replay a prediction run | DM3 | Retry behavior, complete prediction exports, stable hashes and separated development diagnostics |
+| DM5 | Run on the approved dataset and review development | DM4 and predeclared strategy-evaluation threshold rule | Versioned outputs and development-only results |
+
+DM1 through DM4 use synthetic data for testing. Before producing any real development result, record the strategy-evaluation threshold selection rule and grid, the trade counting convention, the 200-trades-per-swap minimum, and the tie-break policy. Keep the final selection and scoring code in the strategy-evaluation plan. If no candidate qualifies, record INCONCLUSIVE and leave scoring pending.
+
+After development review and approval of the strategy-evaluation spec, the scorer will verify the approved selection and the published prediction hash. It will claim scoring once per approved dataset hash, then score the saved holdout predictions at the final threshold. The scorer's tests will exercise missing approval, mismatched digests, concurrent invocations and interrupted claims with fixtures. [Direction-model checklist](todo.md#stage-1-direction-model-tasks)
