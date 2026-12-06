@@ -95,8 +95,8 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 ### SD1. Load the frozen snapshot
 
-- [ ] Validate the manifest identity and required checksums for `stage-0-first`. Establish one UTC-grid row per swap and source hour with its decision time, mask and raw quote-volume provenance.
-- [ ] Join confirmed REST `volCcyQuote` by exact instrument and hour after matching OHLC. Exercise equal duplicates, conflicting observations, invalid or missing values, and genuine zero. Prove independence from contract counts and terms.
+- [x] Validate the manifest identity and required checksums for `stage-0-first`. Establish one UTC-grid row per swap and source hour with its decision time, mask and raw quote-volume provenance.
+- [x] Join confirmed REST `volCcyQuote` by exact instrument and hour after matching OHLC. Exercise equal duplicates, conflicting observations, invalid or missing values, and genuine zero. Prove independence from contract counts and terms.
 - **Depends on** accepted Stage 0. **Files** `inputs.py`, `test_inputs.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset/test_inputs.py`.
 
 ### SD2. Build same-swap features
