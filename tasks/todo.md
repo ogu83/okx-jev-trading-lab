@@ -107,8 +107,8 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 ### SD3. Add exact peer alignment and UTC calendar features
 
-- [ ] Join peer one- and 24-hour returns at the same decision time in both directions. Test an unmasked destination whose peer has a masked intermediate bar or missing hour. Confirm only the affected peer features become null and a masked destination nulls its entire feature row.
-- [ ] Compute hour and weekday from decision time and test UTC midnight and Sunday-to-Monday rollover. Assert the exact approved feature allowlist.
+- [x] Join peer one- and 24-hour returns at the same decision time in both directions. Test an unmasked destination whose peer has a masked intermediate bar or missing hour. Confirm only the affected peer features become null and a masked destination nulls its entire feature row.
+- [x] Compute hour and weekday from decision time and test UTC midnight and Sunday-to-Monday rollover. Assert the exact approved feature allowlist.
 - **Depends on** SD2. **Files** `features.py`, `test_alignment.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset/test_alignment.py`.
 
 ### SD4. Produce cost-aware labels

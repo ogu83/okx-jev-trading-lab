@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from statistics import pstdev
 
-from .inputs import Funding, HOUR, Hour
+from .inputs import INSTRUMENTS, Funding, HOUR, Hour, Inputs
 
 RETURN_LAGS = (1, 4, 24)
 SAME_SWAP_FEATURES = (
@@ -62,3 +62,32 @@ def same_swap_features(
         if index >= 0:
             values["last_realized_funding_rate"] = float(events[index].realized_rate)
     return results
+
+
+PEER_RETURNS = ("return_1h", "return_24h")
+FEATURE_ALLOWLIST = (
+    *SAME_SWAP_FEATURES, *(f"other_swap_{name}" for name in PEER_RETURNS),
+    "hour_of_day_utc", "day_of_week_utc",
+)
+
+
+def build_features(inputs: Inputs) -> dict[str, dict[datetime, dict[str, float | int | None]]]:
+    own_features = {
+        inst: same_swap_features(inputs.hours[inst], inputs.funding[inst])
+        for inst in INSTRUMENTS
+    }
+    result = {}
+    for inst, peer in (INSTRUMENTS, INSTRUMENTS[::-1]):
+        rows = {}
+        result[inst] = rows
+        for hour in inputs.hours[inst]:
+            decision = hour.decision_utc
+            values = dict.fromkeys(FEATURE_ALLOWLIST)
+            rows[decision] = values
+            if hour.available:
+                values.update(own_features[inst][decision])
+                peer_row = own_features[peer].get(decision, {})
+                values.update({f"other_swap_{name}": peer_row.get(name) for name in PEER_RETURNS})
+                values["hour_of_day_utc"] = decision.hour
+                values["day_of_week_utc"] = decision.weekday()
+    return result
