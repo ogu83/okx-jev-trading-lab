@@ -33,7 +33,7 @@
 - Both network-blocked verifications returned exit 0 and PASS. `runs/stage-0/coverage.json` and `runs/stage-0/replay.json` match byte-for-byte, SHA-256 `22c1643df6206aaeedeb425c994c98bdbbf0c47e7ee9255aea6b36ecaaf6c3f7`. The outage report, hourly mask and manifest agree on the canonical list digest and the separate file digest. All 56 tests passed.
 
 ## Next step
-Await Stage 0 review. Stage 1 has not started.
+Stage 0 accepted. The Stage 1 signal dataset spec was approved with amendments on 2026-12-06. Draft the implementation plan for review. [Signal dataset spec](SPEC-signal-dataset.md)
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
