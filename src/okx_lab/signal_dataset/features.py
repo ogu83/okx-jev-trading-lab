@@ -28,13 +28,15 @@ def trailing_ratio(values: list[Decimal | None]) -> float | None:
 
 
 def same_swap_features(
-    hours: list[Hour] | tuple[Hour, ...], funding: list[Funding] | tuple[Funding, ...]
+    hours: list[Hour] | tuple[Hour, ...], funding: list[Funding] | tuple[Funding, ...],
+    *, decision_utc: datetime | None = None,
 ) -> dict[datetime, dict[str, float | None]]:
     by_open = {hour.bar_open_utc: hour for hour in hours}
     events = sorted(funding, key=lambda event: event.settlement_time)
     settlement_times = [event.settlement_time for event in events]
     results = {}
-    for hour in hours:
+    selected = hours if decision_utc is None else (by_open[decision_utc - HOUR],)
+    for hour in selected:
         decision = hour.decision_utc
         values = dict.fromkeys(SAME_SWAP_FEATURES)
         results[decision] = values
@@ -71,9 +73,11 @@ FEATURE_ALLOWLIST = (
 )
 
 
-def build_features(inputs: Inputs) -> dict[str, dict[datetime, dict[str, float | int | None]]]:
+def build_features(
+    inputs: Inputs, *, decision_utc: datetime | None = None,
+) -> dict[str, dict[datetime, dict[str, float | int | None]]]:
     own_features = {
-        inst: same_swap_features(inputs.hours[inst], inputs.funding[inst])
+        inst: same_swap_features(inputs.hours[inst], inputs.funding[inst], decision_utc=decision_utc)
         for inst in INSTRUMENTS
     }
     result = {}
@@ -82,6 +86,8 @@ def build_features(inputs: Inputs) -> dict[str, dict[datetime, dict[str, float |
         result[inst] = rows
         for hour in inputs.hours[inst]:
             decision = hour.decision_utc
+            if decision not in own_features[inst]:
+                continue
             values = dict.fromkeys(FEATURE_ALLOWLIST)
             rows[decision] = values
             if hour.available:

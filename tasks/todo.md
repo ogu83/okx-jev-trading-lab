@@ -117,12 +117,13 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 - [x] Validate one- and four-hour horizons, decision and label-end times, both swaps' 07:00 UTC outage labels, masked intermediate hours, missing inputs and terminal nulls. Test that a future price change can alter the label without altering features.
 - **Depends on** SD1. **Files** `labels.py`, `test_labels.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset/test_labels.py`.
 
-**Combined checkpoint after SD1–SD4.** Review input provenance, feature windows, peer nulls, the strict funding cutoff and the exact ±14 bp boundaries. SD5 starts after approval.
+**Combined checkpoint after SD1–SD4.** Review input provenance, feature windows, peer nulls, the strict funding cutoff and the exact ±14 bp boundaries. Approved.
 
 ### SD5. Publish and reproduce the one-hour dataset
 
-- [ ] Implement the offline build CLI. Write versioned Parquet and a manifest with provenance, hashes, allowlist, cost configuration, lookbacks, label-end semantics and null reasons. Preserve all grid rows and enforce stable ordering.
-- [ ] Build twice from the frozen input. Compare logical rows and manifests, inspect both outage labels and confirm expected trainable-row validity. Record the results for dataset review.
+- [x] Implement the offline build CLI. Write versioned Parquet and a manifest with provenance, hashes, allowlist, cost configuration, lookbacks, label-end semantics and null reasons. Preserve all grid rows and enforce stable ordering.
+- [x] Build twice from the frozen input. Compare logical rows and manifests, inspect both outage labels and confirm expected trainable-row validity. Record the results for dataset review.
+- [x] Check every real-build join and manually verify both halt rows and one ordinary row. Compare full versus truncated features at 200 randomly sampled decisions plus five incident decisions on both swaps.
 - **Depends on** SD3 and SD4. **Files** `__main__.py`, `dataset.py`, `test_dataset.py`. **Verify** using the commands below.
 
 ```powershell

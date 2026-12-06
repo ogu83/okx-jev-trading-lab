@@ -32,8 +32,24 @@
 - The snapshot contains current contract terms for each instrument and no confirmed historical change notices. Historical terms at the window start remain unknown. Candle volumes are sourced directly in contracts.
 - Both network-blocked verifications returned exit 0 and PASS. `runs/stage-0/coverage.json` and `runs/stage-0/replay.json` match byte-for-byte, SHA-256 `22c1643df6206aaeedeb425c994c98bdbbf0c47e7ee9255aea6b36ecaaf6c3f7`. The outage report, hourly mask and manifest agree on the canonical list digest and the separate file digest. All 56 tests passed.
 
+## Signal dataset checkpoint (2026-12-06)
+
+SD1–SD4 were approved and SD5 is complete. Two network-blocked one-hour builds read only `stage-0-first`. All 83,558 rows matched, and the Parquet and manifests also matched byte-for-byte. Parquet SHA-256 is `42593c9460587f3d8e5e4ed4abd12e5316589d796d0b6f6ebf63c99458bfeb69`. Build artifacts are in `runs/stage-1/signal-dataset/` and `runs/stage-1/signal-dataset-replay/`.
+
+All 83,558 feature-to-label joins matched. On both swaps, the December 18, 2022 07:00 UTC bar maps to an 08:00 decision and a 09:00 label end. Its forward bar is masked. The ordinary BTC bar at December 17, 2022 07:00 UTC maps to the same hour offsets. Its entry and exit references of 16,743.30 and 16,718.60 USDT give -14.7522 bp and class `short`.
+
+Seed `20261206` selected 200 decision times. Five additional cutoffs on December 18 at 08:00 and 18:00 to 21:00 UTC covered the trading halt, the delayed 18:54 settlement and the first unmasked decision. Recomputing at each cutoff from its truncated inputs produced 410 exact feature-row matches. The full suite ran with `OKX_DATASET_CHECKPOINT=1` and all 83 tests passed.
+
+| Swap | Long | Short | No trade | Valid | Masked | Missing input | Window end |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BTC-USDT-SWAP | 13,318 | 12,958 | 15,490 | 41,766 | 12 | 0 | 1 |
+| ETH-USDT-SWAP | 14,944 | 14,471 | 12,351 | 41,766 | 12 | 0 | 1 |
+
+Counts are informational. The approved feature allowlist and ±14 bp label band remain frozen.
+
 ## Next step
-Stage 0 accepted. The Stage 1 signal dataset spec was approved with amendments on 2026-12-06. The implementation plan is approved. SD1–SD4 are complete and await combined review. The source audit verified seven file checksums, 41,779 grid hours and 11 masked rows per swap, with USDT quote volume present on every unmasked candle. The actual 2022-12-18 07:00 UTC label is null on both swaps. All 80 tests passed. SD5 follows checkpoint approval. At the dataset checkpoint, report per-swap class and label validity counts for information only under the frozen cost assumptions. [Plan](tasks/plan.md#stage-1-signal-dataset-plan) · [Checklist](tasks/todo.md#stage-1-signal-dataset-tasks) [Signal dataset spec](SPEC-signal-dataset.md)
+
+Await dataset checkpoint approval. Direction-model work is pending.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features

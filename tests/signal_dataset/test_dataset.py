@@ -1,0 +1,115 @@
+import hashlib
+import json
+import os
+from dataclasses import replace
+from pathlib import Path
+from random import Random
+
+import pyarrow.parquet as pq
+import pytest
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from okx_lab.signal_dataset.dataset import assemble_table
+from okx_lab.signal_dataset.features import FEATURE_ALLOWLIST, build_features
+from okx_lab.signal_dataset.inputs import HOUR, INSTRUMENTS, Hour, Inputs, load_snapshot
+from okx_lab.signal_dataset.labels import build_labels
+
+
+def test_table_joins_decisions_to_forward_labels():
+    start = datetime(2022, 12, 18, 7, tzinfo=UTC)
+    hours = {
+        inst: tuple(Hour(inst, start + i * HOUR, masked=i == 1,
+                         ohlc=(Decimal(price),) * 4)
+                    for i, price in enumerate((100, 200, 100, 101)))
+        for inst in INSTRUMENTS
+    }
+    table = assemble_table(Inputs(hours, dict.fromkeys(INSTRUMENTS, ()), {}, "", {}), 1)
+    rows = table.to_pylist()
+    assert len(rows) == 8
+    for row in rows:
+        assert row["decision_utc"] == row["bar_open_utc"] + timedelta(hours=1)
+        assert row["label_end_utc"] == row["decision_utc"] + timedelta(hours=1)
+    assert rows[0]["label_status"] == "masked" and rows[0]["label"] is None
+    assert rows[2]["label_status"] == "valid" and rows[2]["label"] == "long"
+    assert rows[3]["label_status"] == "window_end"
+
+
+@pytest.fixture(scope="module")
+def real_build():
+    if os.environ.get("OKX_DATASET_CHECKPOINT") != "1":
+        pytest.skip("Set OKX_DATASET_CHECKPOINT=1 after building both offline datasets")
+    snapshot = Path("data/okx/snapshots/stage-0-first")
+    first = Path("runs/stage-1/signal-dataset")
+    replay = Path("runs/stage-1/signal-dataset-replay")
+    table = pq.read_table(first / "dataset.parquet")
+    assert table.equals(pq.read_table(replay / "dataset.parquet"))
+    manifest_bytes = (first / "manifest.json").read_bytes()
+    assert manifest_bytes == (replay / "manifest.json").read_bytes()
+    manifest = json.loads(manifest_bytes)
+    for build in (first, replay):
+        assert hashlib.sha256((build / "dataset.parquet").read_bytes()).hexdigest() == manifest["dataset_file_sha256"]
+    return load_snapshot(snapshot), table.to_pylist()
+
+
+def test_real_feature_label_join_for_every_row(real_build):
+    inputs, rows = real_build
+    expected = {}
+    for inst, hours in inputs.hours.items():
+        targets = build_labels(hours, 1, hours[-1].decision_utc)
+        for hour in hours:
+            expected[inst, hour.decision_utc] = (hour.bar_open_utc, targets[hour.bar_open_utc])
+    assert len(rows) == len(expected)
+    for row in rows:
+        bar_open, target = expected.pop((row["inst_id"], row["decision_utc"]))
+        assert row["bar_open_utc"] == bar_open
+        assert row["decision_utc"] == bar_open + HOUR
+        assert (row["label_end_utc"], row["label_status"], row["label"]) == (
+            target.label_end_utc, target.status, target.label
+        )
+        assert row["forward_return"] == (float(target.forward_return) if target.forward_return is not None else None)
+    assert not expected
+
+    by_bar = {(r["inst_id"], r["bar_open_utc"]): r for r in rows}
+    halted = datetime(2022, 12, 18, 7, tzinfo=UTC)
+    for inst in INSTRUMENTS:
+        row = by_bar[inst, halted]
+        assert row["decision_utc"].hour == 8 and row["label_end_utc"].hour == 9
+        assert row["label_status"] == "masked" and row["label"] is None
+        assert row["return_1h"] is not None
+
+    inst = INSTRUMENTS[0]
+    ordinary = datetime(2022, 12, 17, 7, tzinfo=UTC)
+    current = by_bar[inst, ordinary]
+    bars = {bar.bar_open_utc: bar for bar in inputs.hours[inst] if abs(bar.bar_open_utc - ordinary) <= HOUR}
+    prior, entry, future = (bars[ordinary + delta * HOUR].ohlc[3] for delta in (-1, 0, 1))
+    forward = (future - entry) / entry
+    expected_label = "long" if forward > Decimal("0.0014") else "short" if forward < Decimal("-0.0014") else "no_trade"
+    assert current["decision_utc"] == ordinary + HOUR
+    assert current["label_end_utc"] == ordinary + 2 * HOUR
+    assert current["return_1h"] == float(entry / prior - 1)
+    assert (current["label_status"], current["label"], current["forward_return"]) == ("valid", expected_label, float(forward))
+    print(f"{inst} {ordinary.isoformat()} closes {prior}, {entry}, {future}, label {expected_label}, return {forward}")
+
+
+def test_real_features_match_truncated_inputs_exactly(real_build):
+    inputs, rows = real_build
+    by_decision = {(row["inst_id"], row["decision_utc"]): row for row in rows}
+    decisions = sorted({row["decision_utc"] for row in rows})
+    sampled = Random(20261206).sample(decisions, 200)
+    incident = datetime(2022, 12, 18, tzinfo=UTC)
+    cutoffs = sorted(set(sampled) | {incident + n * HOUR for n in (8, 18, 19, 20, 21)})
+    for cutoff in cutoffs:
+        truncated = replace(
+            inputs,
+            hours={inst: tuple(bar for bar in bars if bar.decision_utc <= cutoff)
+                   for inst, bars in inputs.hours.items()},
+            funding={inst: tuple(event for event in events if event.settlement_time <= cutoff)
+                     for inst, events in inputs.funding.items()},
+        )
+        rebuilt = build_features(truncated, decision_utc=cutoff)
+        for inst in INSTRUMENTS:
+            expected = {name: by_decision[inst, cutoff][name] for name in FEATURE_ALLOWLIST}
+            assert rebuilt[inst][cutoff] == expected, (inst, cutoff)
+    print(f"{len(cutoffs)} cutoffs, {2 * len(cutoffs)} exact swap-row comparisons")

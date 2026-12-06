@@ -1,0 +1,93 @@
+"""Assemble and publish the versioned signal dataset offline."""
+
+import hashlib
+import json
+from collections import Counter
+from dataclasses import asdict
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from .features import FEATURE_ALLOWLIST, build_features
+from .inputs import SNAPSHOT_ID, Inputs, load_snapshot
+from .labels import LABEL_COSTS, build_labels
+
+SCHEMA_VERSION = 1
+CALENDAR = ("hour_of_day_utc", "day_of_week_utc")
+LOOKBACK_HOURS = {
+    "return_1h": 1, "return_4h": 4, "return_24h": 24, "range_fraction_1h": 0,
+    "realized_volatility_24h": 24, "volume_ratio_24h": 24, "range_ratio_24h": 24,
+    "other_swap_return_1h": 1, "other_swap_return_24h": 24,
+    "hour_of_day_utc": 0, "day_of_week_utc": 0, "last_realized_funding_rate": None,
+}
+TIMESTAMP = pa.timestamp("ms", tz="UTC")
+SCHEMA = pa.schema([
+    ("inst_id", pa.string()), ("bar_open_utc", TIMESTAMP), ("decision_utc", TIMESTAMP),
+    *((name, pa.int8() if name in CALENDAR else pa.float64()) for name in FEATURE_ALLOWLIST),
+    ("label_end_utc", TIMESTAMP), ("label_status", pa.string()), ("label", pa.string()),
+    ("forward_return", pa.float64()),
+])
+
+
+def assemble_table(inputs: Inputs, horizon_hours: int) -> pa.Table:
+    features = build_features(inputs)
+    rows = []
+    for inst, hours in sorted(inputs.hours.items()):
+        labels = build_labels(hours, horizon_hours, max(hour.decision_utc for hour in hours))
+        for hour in sorted(hours, key=lambda row: row.bar_open_utc):
+            target = labels[hour.bar_open_utc]
+            rows.append({
+                "inst_id": inst,
+                "bar_open_utc": hour.bar_open_utc,
+                "decision_utc": hour.decision_utc,
+                **features[inst][hour.decision_utc],
+                "label_end_utc": target.label_end_utc,
+                "label_status": target.status,
+                "label": target.label,
+                "forward_return": float(target.forward_return) if target.forward_return is not None else None,
+            })
+    return pa.Table.from_pylist(rows, schema=SCHEMA)
+
+
+def publish_dataset(snapshot: Path, horizon_hours: int, output: Path) -> Path:
+    if output.resolve().is_relative_to(snapshot.resolve()):
+        raise ValueError("Dataset output must be outside the source snapshot")
+    if output.exists():
+        raise FileExistsError(f"Dataset output already exists: {output}")
+    inputs = load_snapshot(snapshot)
+    table = assemble_table(inputs, horizon_hours)
+    counts = {}
+    for inst in sorted(inputs.hours):
+        rows = table.filter(pa.compute.equal(table["inst_id"], inst))
+        labels = Counter(rows["label"].to_pylist())
+        statuses = Counter(rows["label_status"].to_pylist())
+        counts[inst] = {
+            "classes": {name: labels[name] for name in ("long", "short", "no_trade")},
+            "statuses": {name: statuses[name] for name in ("valid", "masked", "missing_input", "window_end")},
+        }
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=output.parent, prefix=".dataset-") as staging:
+        directory = Path(staging)
+        parquet = directory / "dataset.parquet"
+        pq.write_table(table, parquet, compression="zstd")
+        manifest = {
+            "schema_version": SCHEMA_VERSION, "source_snapshot_id": SNAPSHOT_ID,
+            "input_file_sha256": inputs.input_file_sha256,
+            "outage_list_canonical_sha256": inputs.outage_list_canonical_sha256,
+            "feature_allowlist": FEATURE_ALLOWLIST, "lookback_hours": LOOKBACK_HOURS,
+            "funding_availability": "actual settlement_time strictly before decision_utc",
+            "decision_time": "bar_open_utc + 1 hour", "horizon_hours": horizon_hours,
+            "label_end_time": "decision_utc + horizon_hours",
+            "label_rule": "Close-to-close simple return, inclusive no-trade band, funding excluded",
+            "costs": {**asdict(LABEL_COSTS), "round_trip_cost_bp": LABEL_COSTS.round_trip_cost_bp},
+            "null_label_reasons": ["masked", "missing_input", "window_end"],
+            "missing_quote_hours": {inst: [hour.isoformat() for hour in times]
+                                    for inst, times in inputs.missing_quote_hours.items()},
+            "row_count": table.num_rows, "informational_label_counts": counts,
+            "dataset_file_sha256": hashlib.sha256(parquet.read_bytes()).hexdigest(),
+        }
+        (directory / "manifest.json").write_bytes((json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode())
+        directory.rename(output)
+    return output / "manifest.json"
