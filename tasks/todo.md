@@ -101,8 +101,8 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 ### SD2. Build same-swap features
 
-- [ ] Compute the approved returns, range, volatility, volume ratio, range ratio and realized funding feature. Both ratios use the previous 24 hours as their denominator. Test zero and missing denominators, calendar-hour gaps, warm-up, and a lookback still crossing the halt.
-- [ ] Prove close-time eligibility, strict actual-settlement eligibility including delayed funding, and invariance under changes to inputs unavailable at the decision.
+- [x] Compute the approved returns, range, volatility, volume ratio, range ratio and realized funding feature. Both ratios use the previous 24 hours as their denominator. Test zero and missing denominators, calendar-hour gaps, warm-up, and a lookback still crossing the halt.
+- [x] Prove close-time eligibility, strict actual-settlement eligibility including delayed funding, and invariance under changes to inputs unavailable at the decision.
 - **Depends on** SD1. **Files** `features.py`, `test_features.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset/test_features.py`.
 
 ### SD3. Add exact peer alignment and UTC calendar features
