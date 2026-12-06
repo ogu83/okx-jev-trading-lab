@@ -47,9 +47,20 @@ Seed `20261206` selected 200 decision times. Five additional cutoffs on December
 
 Counts are informational. The approved feature allowlist and ±14 bp label band remain frozen.
 
+## DM5 development review
+
+Selected tau **0.50** under the predeclared rule. All 68 fits completed under one configuration. Each swap covered 18 development folds and 16 holdout folds, including the partial December 2026 fold. The holdout artifact contains predictions only. Both Parquet hashes match the model manifest.
+
+| Swap | Development rows | Holdout prediction rows | Log loss | Baseline | Hit rate at 0.45 | Counted trades at 0.45 |
+|---|---:|---:|---:|---:|---:|---:|
+| BTC-USDT-SWAP | 13,176 | 11,060 | 1.056058 | 1.102178 | 48.40% | 1,810 |
+| ETH-USDT-SWAP | 13,176 | 11,060 | 1.059016 | 1.088857 | 48.36% | 3,406 |
+
+The grid, informational returns and full hashes are in `runs/stage-1/direction-model-development-review.json`. Both prediction files and the original development diagnostics are in `runs/stage-1/direction-model/`. The suite passed 92 tests with two opt-in signal dataset checks skipped.
+
 ## Next step
 
-The dataset checkpoint is approved. The direction-model spec was approved with amendments. DM1–DM4 are complete and await implementation checkpoint review. The strategy-evaluation draft and threshold selection protocol were committed in `3f9f58a`, and that full revision is pinned in model run manifests. Synthetic reruns reproduced both prediction files and development diagnostics byte-for-byte. The holdout export schema excludes outcome columns. The suite passed 92 tests with two opt-in real signal-dataset checks skipped. DM5 awaits checkpoint approval. [Plan](tasks/plan.md#stage-1-direction-model-plan) · [Checklist](tasks/todo.md#stage-1-direction-model-tasks) Predicted holdout rows remain unscored until the separate approved evaluation. [Direction-model spec](SPEC-direction-model.md)
+Await DM5 development review. Holdout scoring has not run.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features

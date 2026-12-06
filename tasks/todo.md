@@ -167,7 +167,7 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 ### DM5. Generate the prediction artifact and review development
 
-- [ ] Verify the committed strategy-evaluation protocol fixes the tau grid, selection criterion, trade counting convention, tie-break rule, 200-per-swap minimum and INCONCLUSIVE outcome. Record its commit hash in the run manifest before training. Run preflight and the approved model configuration. Confirm the prediction artifact covers both periods, is hashed, and reports development diagnostics only.
+- [x] Verify the committed strategy-evaluation protocol fixes the tau grid, selection criterion, trade counting convention, tie-break rule, 200-per-swap minimum and INCONCLUSIVE outcome. Record its commit hash in the run manifest before training. Run preflight and the approved model configuration. Confirm the prediction artifact covers both periods, is hashed, and reports development diagnostics only.
 - **Depends on** DM4 and the predeclared selection protocol. **Verify** with the commands below.
 
 ```powershell
