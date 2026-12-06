@@ -140,9 +140,9 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 ### DM1. Validate source and construct purged folds
 
-- [ ] Verify the fixed JSON and Parquet hashes against the approved dataset. Validate feature order, UTC timestamps, keys and label alignment before exposing rows to the model.
-- [ ] Create 18 development and 16 holdout calendar folds, with the last fold bounded by the snapshot. Exercise the expanding first fit, both phase boundaries and exact equality at the strict purge cutoff.
-- **Depends on** approved dataset. **Files** `inputs.py`, `splits.py`, `test_inputs.py`, `test_splits.py` under the direction-model source and test directories. **Verify** with `& $stagePython -m pytest -q tests/direction_model/test_inputs.py tests/direction_model/test_splits.py`.
+- [x] Verify the fixed JSON and Parquet hashes against the approved dataset. Validate feature order, UTC timestamps, keys and label alignment before exposing rows to the model.
+- [x] Create 18 development and 16 holdout calendar folds, with the last fold bounded by the snapshot. Exercise the expanding first fit, both phase boundaries and exact equality at the strict purge cutoff.
+- **Depends on** approved dataset. **Files** `inputs.py`, `splits.py`, `test_model_inputs.py`, `test_splits.py` under the direction-model source and test directories. **Verify** with `& $stagePython -m pytest -q tests/direction_model/test_model_inputs.py tests/direction_model/test_splits.py`.
 
 ### DM2. Fit and predict from the fixed training configuration
 
