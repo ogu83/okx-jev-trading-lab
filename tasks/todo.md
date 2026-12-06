@@ -113,8 +113,8 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 ### SD4. Produce cost-aware labels
 
-- [ ] Freeze 5 bp taker fee and 2 bp adverse slippage per fill in versioned configuration. Test exact ±0.0014 returns as `no_trade` and nearest fixture returns just inside and outside both boundaries. Funding cash flows belong to strategy evaluation.
-- [ ] Validate one- and four-hour horizons, decision and label-end times, both swaps' 07:00 UTC outage labels, masked intermediate hours, missing inputs and terminal nulls. Test that a future price change can alter the label without altering features.
+- [x] Freeze 5 bp taker fee and 2 bp adverse slippage per fill in versioned configuration. Test exact ±0.0014 returns as `no_trade` and nearest fixture returns just inside and outside both boundaries. Funding cash flows belong to strategy evaluation.
+- [x] Validate one- and four-hour horizons, decision and label-end times, both swaps' 07:00 UTC outage labels, masked intermediate hours, missing inputs and terminal nulls. Test that a future price change can alter the label without altering features.
 - **Depends on** SD1. **Files** `labels.py`, `test_labels.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset/test_labels.py`.
 
 **Combined checkpoint after SD1–SD4.** Review input provenance, feature windows, peer nulls, the strict funding cutoff and the exact ±14 bp boundaries. SD5 starts after approval.

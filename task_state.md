@@ -33,7 +33,7 @@
 - Both network-blocked verifications returned exit 0 and PASS. `runs/stage-0/coverage.json` and `runs/stage-0/replay.json` match byte-for-byte, SHA-256 `22c1643df6206aaeedeb425c994c98bdbbf0c47e7ee9255aea6b36ecaaf6c3f7`. The outage report, hourly mask and manifest agree on the canonical list digest and the separate file digest. All 56 tests passed.
 
 ## Next step
-Stage 0 accepted. The Stage 1 signal dataset spec was approved with amendments on 2026-12-06. The implementation plan is approved. Implement SD1–SD4 and stop at the combined checkpoint. [Plan](tasks/plan.md#stage-1-signal-dataset-plan) · [Checklist](tasks/todo.md#stage-1-signal-dataset-tasks) [Signal dataset spec](SPEC-signal-dataset.md)
+Stage 0 accepted. The Stage 1 signal dataset spec was approved with amendments on 2026-12-06. The implementation plan is approved. SD1–SD4 are complete and await combined review. The source audit verified seven file checksums, 41,779 grid hours and 11 masked rows per swap, with USDT quote volume present on every unmasked candle. The actual 2022-12-18 07:00 UTC label is null on both swaps. All 80 tests passed. SD5 follows checkpoint approval. At the dataset checkpoint, report per-swap class and label validity counts for information only under the frozen cost assumptions. [Plan](tasks/plan.md#stage-1-signal-dataset-plan) · [Checklist](tasks/todo.md#stage-1-signal-dataset-tasks) [Signal dataset spec](SPEC-signal-dataset.md)
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
