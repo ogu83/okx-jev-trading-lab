@@ -13,7 +13,7 @@ from types import MappingProxyType
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from okx_lab.direction_model.decisions import INFORMATIONAL_GRID
+from okx_lab.direction_model.decisions import INFORMATIONAL_GRID, PROVISIONAL_TAU, decide
 from okx_lab.direction_model.inputs import APPROVED_DATASETS
 from okx_lab.direction_model.splits import make_folds
 from okx_lab.market_data.snapshot import canonical_json_sha256
@@ -27,10 +27,12 @@ from .benchmarks import (
     evaluate_combined_coin_flip,
 )
 from .engine import (
+    BP_SCALE,
     DEV_PHASE_END,
     DEV_PHASE_START,
     CandleBar,
     DecisionRow,
+    ExecutedTrade,
     FundingEvent,
     PhaseMarketData,
     build_development_market_data,
@@ -282,6 +284,150 @@ def load_development_decisions_for_horizon(
     return {inst: tuple(rows) for inst, rows in by_inst.items()}, provenance
 
 
+PRICE_INVARIANT_TOLERANCE_BP = Fraction(1, 10**9)
+
+
+def verify_provisional_decision_reproduction(
+    decisions_by_horizon: Mapping[int, Mapping[str, Sequence[DecisionRow]]],
+    prediction_dirs: Mapping[int, Path],
+) -> dict:
+    """Recompute decide(..., tau=0.45) on every development row and require exact match with exported decision."""
+    horizons_out = {}
+    for horizon in CANDIDATE_HORIZONS:
+        tbl = pq.read_table(
+            prediction_dirs[horizon] / "development.parquet",
+            columns=["inst_id", "decision_utc", "decision", "abstention_reason"],
+        )
+        exported = {
+            (r["inst_id"], r["decision_utc"]): (r["decision"], r["abstention_reason"])
+            for r in tbl.to_pylist()
+        }
+        loaded = [row for inst in INSTRUMENTS for row in decisions_by_horizon[horizon][inst]]
+        if len(loaded) != len(exported):
+            raise ValueError(
+                f"Decision reproduction row count mismatch for {horizon}h: {len(loaded)} vs {len(exported)}"
+            )
+        mismatches = 0
+        for row in loaded:
+            recomputed = decide(
+                (row.p_short, row.p_no_trade, row.p_long), row.available, PROVISIONAL_TAU
+            )
+            if recomputed != exported.get((row.inst_id, row.decision_utc)):
+                mismatches += 1
+        if mismatches:
+            raise ValueError(f"Decision reproduction mismatch on {horizon}h: {mismatches} rows")
+        horizons_out[str(horizon)] = {
+            "rows_checked": len(loaded),
+            "mismatches": 0,
+            "passed": True,
+        }
+    return {
+        "passed": True,
+        "provisional_tau": PROVISIONAL_TAU,
+        "horizons": horizons_out,
+    }
+
+
+def verify_price_invariant_against_datasets(
+    trades_by_horizon: Mapping[int, Sequence[ExecutedTrade]],
+    dataset_dirs: Mapping[int, Path],
+) -> dict:
+    """Separate post-simulation check verifying gross_price_bp against dataset forward_return (counts/pass only)."""
+    horizons_out = {}
+    total_checked = 0
+    total_halt_skipped = 0
+    for horizon in CANDIDATE_HORIZONS:
+        tbl = pq.read_table(
+            dataset_dirs[horizon] / "dataset.parquet",
+            columns=["inst_id", "decision_utc", "forward_return"],
+            filters=[("decision_utc", ">=", DEV_PHASE_START), ("decision_utc", "<", DEV_PHASE_END)],
+        )
+        forward_by_key = {
+            (r["inst_id"], r["decision_utc"]): r["forward_return"] for r in tbl.to_pylist()
+        }
+        checked = 0
+        halt_skipped = 0
+        mismatches = 0
+        for trade in trades_by_horizon[horizon]:
+            if trade.halt_extended:
+                halt_skipped += 1
+                continue
+            fwd = forward_by_key.get((trade.inst_id, trade.entry_utc))
+            sign = 1 if trade.direction == "long" else -1
+            if fwd is None or abs(trade.gross_price_bp - BP_SCALE * sign * Fraction(fwd)) > PRICE_INVARIANT_TOLERANCE_BP:
+                mismatches += 1
+            checked += 1
+        if mismatches:
+            raise ValueError(f"Price invariant mismatch on {horizon}h: {mismatches} trades")
+        horizons_out[str(horizon)] = {
+            "trades_checked": checked,
+            "halt_extended_trades_skipped": halt_skipped,
+            "mismatches": 0,
+            "passed": True,
+        }
+        total_checked += checked
+        total_halt_skipped += halt_skipped
+    return {
+        "passed": True,
+        "precision_basis": (
+            "dataset.parquet stores forward_return as IEEE-754 float64; verified "
+            "|gross_price_bp - 10000 * s * forward_return| <= 1e-9 bp on every non-halt trade"
+        ),
+        "total_trades_checked": total_checked,
+        "total_halt_extended_trades_skipped": total_halt_skipped,
+        "horizons": horizons_out,
+    }
+
+
+def verify_market_slice_facts(
+    market: PhaseMarketData,
+    *,
+    expected_masked_hours: int = 0,
+    expected_settlements: int = 1647,
+    require_wall_settlement: bool = True,
+) -> dict:
+    """Verify development market slice structural counts and wall boundaries (no PnL)."""
+    swaps_out = {}
+    for inst in INSTRUMENTS:
+        all_bars = market.candles_for(inst)
+        phase_bars = [b for b in all_bars if market.phase_start_utc <= b.open_time < market.phase_end_utc]
+        masked_count = sum(b.is_masked for b in all_bars)
+        settlements = market.funding_in_interval(inst, market.phase_start_utc, market.phase_end_utc)
+        stored_funding = market.funding_for(inst)
+        includes_wall = any(ev.settlement_time == market.phase_end_utc for ev in settlements)
+        no_post_wall_funding = all(ev.settlement_time <= market.phase_end_utc for ev in stored_funding)
+        no_post_wall_candles = all(
+            b.open_time < market.phase_end_utc and b.close_time <= market.phase_end_utc
+            for b in all_bars
+        )
+        if masked_count != expected_masked_hours:
+            raise ValueError(f"{inst}: expected {expected_masked_hours} masked hours, got {masked_count}")
+        if len(settlements) != expected_settlements:
+            raise ValueError(
+                f"{inst}: expected {expected_settlements} funding settlements in phase, got {len(settlements)}"
+            )
+        if require_wall_settlement and not includes_wall:
+            raise ValueError(f"{inst}: missing boundary funding settlement at {market.phase_end_utc.isoformat()}")
+        if not no_post_wall_funding or not no_post_wall_candles:
+            raise ValueError(f"{inst}: post-wall holdout data detected in PhaseMarketData")
+        swaps_out[inst] = {
+            "phase_candle_count": len(phase_bars),
+            "slice_candle_count": len(all_bars),
+            "masked_hours": masked_count,
+            "funding_settlements_in_phase": len(settlements),
+            "includes_phase_end_settlement": includes_wall,
+            "no_post_wall_funding": no_post_wall_funding,
+            "no_post_wall_candles": no_post_wall_candles,
+            "passed": True,
+        }
+    return {
+        "passed": True,
+        "phase_start_utc": market.phase_start_utc.isoformat(),
+        "phase_end_utc": market.phase_end_utc.isoformat(),
+        "swaps": swaps_out,
+    }
+
+
 def _candidate_rank_key(
     btc_pf: tuple[Fraction | None, bool],
     eth_pf: tuple[Fraction | None, bool],
@@ -304,7 +450,7 @@ def _candidate_rank_key(
     return (0, (b_val + e_val) / 2, Fraction(0), tau_exact, horizon_hours)
 
 
-def evaluate_development_grid(
+def evaluate_development_grid_with_trades(
     decisions_by_horizon: Mapping[int, Mapping[str, Sequence[DecisionRow]]],
     market: PhaseMarketData,
     *,
@@ -312,8 +458,8 @@ def evaluate_development_grid(
     min_trades_per_swap: int = MIN_TRADES_PER_SWAP,
     seeds: Sequence[int] = PREDECLARED_SEEDS,
     include_maker_sensitivity: bool = True,
-) -> dict:
-    """Evaluate all 15 (H, tau) candidates on development only and apply selection and eligibility rules."""
+) -> tuple[dict, dict[int, tuple[ExecutedTrade, ...]]]:
+    """Evaluate all 15 (H, tau) candidates on development only and return report plus executed trades."""
     if set(decisions_by_horizon) != set(CANDIDATE_HORIZONS):
         raise ValueError(f"Expected all three candidate horizons {CANDIDATE_HORIZONS}")
 
@@ -321,6 +467,7 @@ def evaluate_development_grid(
     bh_suite = evaluate_buy_and_hold_suite(market)
 
     candidates_out: list[dict] = []
+    trades_by_horizon: dict[int, list[ExecutedTrade]] = {h: [] for h in CANDIDATE_HORIZONS}
     best_key: tuple[int, Fraction, Fraction, Fraction, int] | None = None
     best_candidate: dict | None = None
 
@@ -329,6 +476,8 @@ def evaluate_development_grid(
             sims = simulate_candidate(
                 decisions_by_horizon[horizon], market, horizon_hours=horizon, tau=tau
             )
+            for inst in INSTRUMENTS:
+                trades_by_horizon[horizon].extend(sims[inst].trades)
             swap_metrics = {
                 inst: summarize_swap_simulation(sims[inst], market, fold_starts=fold_starts)
                 for inst in INSTRUMENTS
@@ -451,7 +600,7 @@ def evaluate_development_grid(
         assert isinstance(checks, dict)
         eligibility_status = "ELIGIBLE" if checks["all_swaps_passed"] else "DM6_ROUND_FAIL"
 
-    return {
+    report = {
         "phase": "development",
         "phase_start_utc": market.phase_start_utc.isoformat(),
         "phase_end_utc": market.phase_end_utc.isoformat(),
@@ -481,3 +630,25 @@ def evaluate_development_grid(
         "eligibility_status": eligibility_status,
         "generated_at_utc_note": "Deterministic offline evaluation; timestamps omitted for byte replay.",
     }
+    return report, {h: tuple(items) for h, items in trades_by_horizon.items()}
+
+
+def evaluate_development_grid(
+    decisions_by_horizon: Mapping[int, Mapping[str, Sequence[DecisionRow]]],
+    market: PhaseMarketData,
+    *,
+    fold_starts: Sequence[datetime],
+    min_trades_per_swap: int = MIN_TRADES_PER_SWAP,
+    seeds: Sequence[int] = PREDECLARED_SEEDS,
+    include_maker_sensitivity: bool = True,
+) -> dict:
+    """Evaluate all 15 (H, tau) candidates on development only and apply selection and eligibility rules."""
+    report, _ = evaluate_development_grid_with_trades(
+        decisions_by_horizon,
+        market,
+        fold_starts=fold_starts,
+        min_trades_per_swap=min_trades_per_swap,
+        seeds=seeds,
+        include_maker_sensitivity=include_maker_sensitivity,
+    )
+    return report

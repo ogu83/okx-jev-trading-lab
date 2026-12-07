@@ -14,9 +14,12 @@ from okx_lab.signal_dataset.dataset import block_network
 from .selection import (
     CANDIDATE_HORIZONS,
     development_fold_starts,
-    evaluate_development_grid,
+    evaluate_development_grid_with_trades,
     load_development_decisions_for_horizon,
     load_development_market_from_snapshot,
+    verify_market_slice_facts,
+    verify_price_invariant_against_datasets,
+    verify_provisional_decision_reproduction,
 )
 
 
@@ -59,6 +62,7 @@ def run_evaluate_development(args: argparse.Namespace) -> Path:
 
     with block_network():
         market, snapshot_digests = load_development_market_from_snapshot(args.snapshot)
+        market_facts = verify_market_slice_facts(market)
         decisions_by_horizon = {}
         horizon_provenance = {}
         for horizon in CANDIDATE_HORIZONS:
@@ -71,27 +75,47 @@ def run_evaluate_development(args: argparse.Namespace) -> Path:
             decisions_by_horizon[horizon] = rows
             horizon_provenance[str(horizon)] = prov
 
-        report = evaluate_development_grid(
+        decision_check = verify_provisional_decision_reproduction(
+            decisions_by_horizon, prediction_paths
+        )
+        report, trades_by_horizon = evaluate_development_grid_with_trades(
             decisions_by_horizon,
             market,
             fold_starts=development_fold_starts(),
         )
+        price_check = verify_price_invariant_against_datasets(
+            trades_by_horizon, dataset_paths
+        )
+        preflight = {
+            "passed": True,
+            "decision_reproduction": decision_check,
+            "price_invariant": price_check,
+            "market_slice_facts": market_facts,
+        }
         full_payload = {
             "schema_version": 1,
             "code_revision": revision,
             "strategy_evaluation_spec_commit": STRATEGY_SPEC_COMMIT,
             "stage0_snapshot_digests": snapshot_digests,
             "horizon_artifacts": horizon_provenance,
+            "preflight": preflight,
             **report,
         }
+        payload_bytes = (
+            json.dumps(full_payload, indent=2, sort_keys=True, allow_nan=False) + "\n"
+        ).encode()
         args.output.parent.mkdir(parents=True, exist_ok=True)
+        if args.output.suffix.lower() == ".json":
+            with TemporaryDirectory(dir=args.output.parent, prefix=".strategy-eval-") as staging:
+                tmp_file = Path(staging) / args.output.name
+                tmp_file.write_bytes(payload_bytes)
+                tmp_file.replace(args.output)
+            return args.output
         with TemporaryDirectory(dir=args.output.parent, prefix=".strategy-eval-") as staging:
-            tmp_file = Path(staging) / args.output.name
-            tmp_file.write_bytes(
-                (json.dumps(full_payload, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
-            )
-            tmp_file.replace(args.output)
-    return args.output
+            staging_dir = Path(staging)
+            (staging_dir / "development_evaluation.json").write_bytes(payload_bytes)
+            staging_dir.rename(args.output)
+    return args.output / "development_evaluation.json"
 
 
 def main(argv: list[str] | None = None) -> None:

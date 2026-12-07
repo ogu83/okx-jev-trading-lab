@@ -21,6 +21,9 @@ from okx_lab.strategy_evaluation.selection import (
     evaluate_development_grid,
     load_development_decisions_for_horizon,
     load_development_market_from_snapshot,
+    verify_market_slice_facts,
+    verify_price_invariant_against_datasets,
+    verify_provisional_decision_reproduction,
 )
 
 
@@ -400,3 +403,137 @@ def test_loaders_reject_holdout_paths_and_slice_synthetic_snapshot_at_wall(tmp_p
         assert len(loaded_rows[inst]) == 1
         assert not hasattr(loaded_rows[inst][0], "label")
         assert not hasattr(loaded_rows[inst][0], "forward_return")
+
+
+def test_preflight_checks_decision_reproduction_price_invariant_and_market_facts(tmp_path):
+    import hashlib
+    import json
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from okx_lab.direction_model.run import DEV_SCHEMA, HOLDOUT_SCHEMA
+    from okx_lab.signal_dataset.dataset import SCHEMA as DATASET_SCHEMA
+    from okx_lab.signal_dataset.features import FEATURE_ALLOWLIST
+    from okx_lab.strategy_evaluation.engine import (
+        DEV_PHASE_END,
+        DEV_PHASE_START,
+        FundingEvent,
+        simulate_candidate,
+    )
+
+    # 8-hour synthetic window ending at DEV_PHASE_END so all of 1h, 4h, 8h can execute a trade
+    phase_start = DEV_PHASE_END - 8 * HOUR
+    candles = []
+    funding = []
+    for inst in INSTRUMENTS:
+        for i in range(9):  # opens from phase_start - 1h .. phase_end - 1h
+            price = Decimal("1000") + Decimal(10 * i)
+            candles.append(CandleBar(inst, phase_start + (i - 1) * HOUR, phase_start + i * HOUR, price))
+        funding.append(FundingEvent(inst, DEV_PHASE_END, Decimal("0.0002")))
+    market = build_development_market_data(
+        candles, funding, phase_start_utc=phase_start, phase_end_utc=DEV_PHASE_END
+    )
+
+    # Market slice facts pass with expected counts (0 masked, 1 settlement including wall)
+    facts = verify_market_slice_facts(
+        market, expected_masked_hours=0, expected_settlements=1, require_wall_settlement=True
+    )
+    assert facts["passed"] is True
+    with pytest.raises(ValueError, match="settlement"):
+        verify_market_slice_facts(
+            market, expected_masked_hours=0, expected_settlements=1647, require_wall_settlement=True
+        )
+
+    dataset_dirs = {}
+    prediction_dirs = {}
+    decisions_by_h = {}
+    trades_by_h = {}
+    closes_by_open = {
+        (b.inst_id, b.open_time): b.close for inst in INSTRUMENTS for b in market.candles_for(inst)
+    }
+
+    for h in CANDIDATE_HORIZONS:
+        ds_dir = tmp_path / f"ds-{h}h"
+        pr_dir = tmp_path / f"pr-{h}h"
+        ds_dir.mkdir()
+        pr_dir.mkdir()
+        ds_rows = []
+        pr_rows = []
+        for inst in INSTRUMENTS:
+            dt = phase_start
+            entry_c = closes_by_open[(inst, dt - HOUR)]
+            exit_c = closes_by_open[(inst, dt - HOUR + h * HOUR)]
+            fwd = float((exit_c - entry_c) / entry_c)
+            ds_rows.append({
+                **dict.fromkeys(FEATURE_ALLOWLIST, 0.01),
+                "inst_id": inst,
+                "bar_open_utc": dt - HOUR,
+                "decision_utc": dt,
+                "label_end_utc": dt + h * HOUR,
+                "label_status": "valid",
+                "label": "long",
+                "forward_return": fwd,
+            })
+            pr_rows.append({
+                "inst_id": inst,
+                "bar_open_utc": dt - HOUR,
+                "decision_utc": dt,
+                "label_end_utc": dt + h * HOUR,
+                "fold_start_utc": datetime(dt.year, dt.month, 1, tzinfo=UTC),
+                "p_short": 0.10,
+                "p_no_trade": 0.20,
+                "p_long": 0.70,
+                "decision": "long",
+                "abstention_reason": None,
+                "label": "long",
+                "label_status": "valid",
+                "forward_return": fwd,
+            })
+        ds_pq = ds_dir / "dataset.parquet"
+        pq.write_table(pa.Table.from_pylist(ds_rows, schema=DATASET_SCHEMA), ds_pq)
+        (ds_dir / "manifest.json").write_bytes(
+            json.dumps({"horizon_hours": h, "dataset_file_sha256": hashlib.sha256(ds_pq.read_bytes()).hexdigest()}).encode()
+        )
+        dev_pq = pr_dir / "development.parquet"
+        ho_pq = pr_dir / "holdout.parquet"
+        pq.write_table(pa.Table.from_pylist(pr_rows, schema=DEV_SCHEMA), dev_pq)
+        pq.write_table(pa.Table.from_pylist([], schema=HOLDOUT_SCHEMA), ho_pq)
+        (pr_dir / "manifest.json").write_bytes(
+            json.dumps({
+                "horizon_hours": h,
+                "prediction_files": {
+                    "development": {"file_sha256": hashlib.sha256(dev_pq.read_bytes()).hexdigest()},
+                    "holdout": {"file_sha256": hashlib.sha256(ho_pq.read_bytes()).hexdigest()},
+                },
+            }).encode()
+        )
+        dataset_dirs[h] = ds_dir
+        prediction_dirs[h] = pr_dir
+        loaded, _ = load_development_decisions_for_horizon(
+            ds_dir, pr_dir, horizon_hours=h, verify_pinned_hashes=False
+        )
+        decisions_by_h[h] = loaded
+        sims = simulate_candidate(loaded, market, horizon_hours=h, tau=0.45)
+        trades_by_h[h] = [t for inst in INSTRUMENTS for t in sims[inst].trades]
+
+    dec_check = verify_provisional_decision_reproduction(decisions_by_h, prediction_dirs)
+    assert dec_check["passed"] is True
+    assert all(dec_check["horizons"][str(h)]["rows_checked"] == 2 for h in CANDIDATE_HORIZONS)
+
+    price_check = verify_price_invariant_against_datasets(trades_by_h, dataset_dirs)
+    assert price_check["passed"] is True
+    assert price_check["total_trades_checked"] == 6
+
+    # Corrupt exported decision -> must raise
+    bad_rows = pq.read_table(prediction_dirs[4] / "development.parquet").to_pylist()
+    bad_rows[0]["decision"] = "abstain"
+    bad_rows[0]["abstention_reason"] = "below_threshold"
+    pq.write_table(pa.Table.from_pylist(bad_rows, schema=DEV_SCHEMA), prediction_dirs[4] / "development.parquet")
+    with pytest.raises(ValueError, match="Decision reproduction mismatch"):
+        verify_provisional_decision_reproduction(decisions_by_h, prediction_dirs)
+
+    # Corrupt dataset forward_return -> must raise
+    bad_ds = pq.read_table(dataset_dirs[4] / "dataset.parquet").to_pylist()
+    bad_ds[0]["forward_return"] = -0.12345
+    pq.write_table(pa.Table.from_pylist(bad_ds, schema=DATASET_SCHEMA), dataset_dirs[4] / "dataset.parquet")
+    with pytest.raises(ValueError, match="Price invariant mismatch"):
+        verify_price_invariant_against_datasets(trades_by_h, dataset_dirs)
