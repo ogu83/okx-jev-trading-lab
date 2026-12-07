@@ -87,9 +87,28 @@ Completed `DM6.1` in thin slices (`cf738ab` tests, `1750c7a` horizon and socket-
 
 Class counts and shares above cover the development window `[2024-03-01 00:00, 2025-09-01 00:00) UTC` only (`0` masked, `0` missing_input, `0` window_end in development); holdout-period labels were neither read nor reported.
 
+## DM6.2 multi-horizon direction-model checkpoint (2026-12-07)
+
+`DM6.1` was approved (`agent_prompt_1.md`). Completed housekeeping (`ac8d6ed` ignoring `docs/coding_task/`), recorded the dated `label_end_utc > 2025-09-01 00:00 UTC` development-diagnostics boundary-exclusion clarification and pinned dataset hashes in `SPEC-direction-model.md` (`cc28aa5`), and implemented `DM6.2` (`9f900e6`).
+
+- **`preflight` and runs:** `preflight` verified all three pinned datasets (`1h`, `4h`, `8h`; `83,558` rows each). The frozen `dm5-v1` `1h` export (`runs/stage-1/direction-model/`) was verified intact without rerunning. Network-blocked primary and replay runs completed for `4h` (`runs/stage-1/direction-model-4h`, `direction-model-4h-replay`) and `8h` (`runs/stage-1/direction-model-8h`, `direction-model-8h-replay`), each pinning `strategy_evaluation_spec_commit = bc57ca0804dbd4d87b4f0105a864b01227e46aaa`, completing `68 / 68` fits (`0` failed; `204` total fits across the `3` horizon configurations), and matching byte-for-byte between primary and replay on all four output files (`manifest.json`, `development.parquet`, `holdout.parquet`, `development_diagnostics.json`). Both `4h` and `8h` `holdout.parquet` schemas exclude `label`, `label_status` and `forward_return`.
+- **`4h` SHA-256 (primary == replay):** `manifest.json` `7f86368f3ae3462fb9412a1efc9a1dfb0ff9b6736e5926828924634fb5b4ddf7`, `development.parquet` `91857b8acce96268742337fd0e404579c79196c834cee81652c84c9ad422bc0a`, `holdout.parquet` `ac64206cf87c9a20204050832086a4732f60d652a508e964c8e33b1b045c344a`, `development_diagnostics.json` `50e671458fe94059441c688e5d63db5157f0080bb0251b4938344c21cdb90b02`.
+- **`8h` SHA-256 (primary == replay):** `manifest.json` `57c81f941f8cdd00f989556ad224a95715e70e2b8343feb10a1ea3aea88a4e34`, `development.parquet` `699d54d9dcc613488fff28d83df04dcd47c7d978e1bdaa3f32f7442b85d58366`, `holdout.parquet` `cb93ac02a7bc8ae13435a3371c3352e8114fbae7b601102eb1b447f5563cbe5b`, `development_diagnostics.json` `4f38e2619b5e2941a13bbd2432b394cba8286b79423d743527415cdc73ac2e91`.
+
+| Horizon | Swap | Purged / fold | Dev train min..max | Holdout train min..max | Excluded boundary | Log loss vs baseline | Hit rate at `0.45` | Counted trades at `0.45` (`coverage`) |
+|---|---|---:|---:|---:|---:|---|---:|---:|
+| `1h` (`dm5-v1`) | `BTC-USDT-SWAP` | 25 | `17,506..29,938` | `30,682..41,626` | 0 | `1.056058` vs `1.102178` | `48.40%` | `1,810` (`13.74%`) |
+| `1h` (`dm5-v1`) | `ETH-USDT-SWAP` | 25 | `17,506..29,938` | `30,682..41,626` | 0 | `1.059016` vs `1.088857` | `48.36%` | `3,406` (`25.85%`) |
+| `4h` | `BTC-USDT-SWAP` | 28 | `17,500..29,932` | `30,676..41,620` | 3 | `1.024665` vs `1.047758` | `47.12%` | `5,811` (`44.11%`) |
+| `4h` | `ETH-USDT-SWAP` | 28 | `17,500..29,932` | `30,676..41,620` | 3 | `0.972633` vs `0.988356` | `48.34%` | `8,972` (`68.11%`) |
+| `8h` | `BTC-USDT-SWAP` | 32 | `17,492..29,924` | `30,668..41,612` | 7 | `0.969867` vs `0.987526` | `48.22%` | `9,079` (`68.94%`) |
+| `8h` | `ETH-USDT-SWAP` | 32 | `17,492..29,924` | `30,668..41,612` | 7 | `0.914454` vs `0.926490` | `48.77%` | `12,030` (`91.35%`) |
+
+Diagnostics above are informational classification metrics only (`18` development folds, `13,176` prediction rows/swap, `16` holdout folds, `11,060` label-free prediction rows/swap; no threshold selection, PnL engine or holdout scoring has run). All 11 protected artifact trees matched before and after `DM6.2`. Suite passed `116 passed, 3 skipped` by default and `119 passed, 0 skipped` with `OKX_DATASET_CHECKPOINT=1`.
+
 ## Next step
 
-Await Oguz's review of the `DM6.1` checkpoint and approval of the pinned `4h` and `8h` dataset hashes before starting `DM6.2`. Holdout scoring has not run.
+Await review of the `DM6.2` checkpoint before proceeding to `DM6.3` and `DM6.4`. Holdout scoring has not run.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
