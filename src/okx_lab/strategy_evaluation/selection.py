@@ -24,6 +24,7 @@ from .benchmarks import (
     evaluate_buy_and_hold_by_inst,
     evaluate_buy_and_hold_suite,
     evaluate_coin_flip,
+    evaluate_combined_coin_flip,
 )
 from .engine import (
     DEV_PHASE_END,
@@ -344,6 +345,13 @@ def evaluate_development_grid(
                 )
                 for inst in INSTRUMENTS
             }
+            combined_coin_flip = evaluate_combined_coin_flip(
+                coin_flips,
+                model_combined_pf=(
+                    combined_metrics.net_pf,
+                    combined_metrics.infinite_profit_factor,
+                ),
+            )
 
             qualifies = all(
                 swap_metrics[inst].trade_count >= min_trades_per_swap
@@ -396,7 +404,10 @@ def evaluate_development_grid(
                 "infinite_mean_swap_net_pf": infinite_mean_pf,
                 "swaps": {inst: swap_metrics[inst].to_dict() for inst in INSTRUMENTS},
                 "combined": combined_metrics.to_dict(),
-                "coin_flip": {inst: coin_flips[inst].to_dict() for inst in INSTRUMENTS},
+                "coin_flip": {
+                    **{inst: coin_flips[inst].to_dict() for inst in INSTRUMENTS},
+                    "combined": combined_coin_flip.to_dict(),
+                },
                 "eligibility_checks": {
                     "swaps": per_swap_gates,
                     "all_swaps_passed": all(g["all_passed"] for g in per_swap_gates.values()),

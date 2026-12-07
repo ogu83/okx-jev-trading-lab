@@ -178,6 +178,7 @@ class CoinFlipResult:
     exceeds_p95: bool
     seed_pfs: tuple[tuple[Fraction | None, bool], ...]
     seed_total_net_bps: tuple[Fraction, ...]
+    seed_win_loss_sums: tuple[tuple[Fraction, Fraction], ...] = ()
     cost_assumptions: Mapping[str, object] = field(default_factory=lambda: COST_ASSUMPTIONS)
 
     def to_dict(self) -> dict:
@@ -222,6 +223,7 @@ def evaluate_coin_flip(
     pairs = _trade_long_short_net_pairs(trades)
     seed_pfs: list[tuple[Fraction | None, bool]] = []
     seed_totals: list[Fraction] = []
+    seed_wl: list[tuple[Fraction, Fraction]] = []
     beaten = 0
 
     for seed in seeds:
@@ -245,6 +247,7 @@ def evaluate_coin_flip(
             pf_pair = (wins / losses, False)
         seed_pfs.append(pf_pair)
         seed_totals.append(total_net)
+        seed_wl.append((wins, losses))
         if compare_profit_factors(model_pf, pf_pair) > 0:
             beaten += 1
 
@@ -259,4 +262,56 @@ def evaluate_coin_flip(
         exceeds_p95=exceeds_coin_flip_p95(beaten_seeds=beaten, seed_count=seed_count),
         seed_pfs=tuple(seed_pfs),
         seed_total_net_bps=tuple(seed_totals),
+        seed_win_loss_sums=tuple(seed_wl),
+    )
+
+
+def evaluate_combined_coin_flip(
+    per_swap: Mapping[str, CoinFlipResult],
+    *,
+    model_combined_pf: tuple[Fraction | None, bool],
+) -> CoinFlipResult:
+    """Pair (seed, BTC-USDT-SWAP) with (seed, ETH-USDT-SWAP) per seed for combined reporting only."""
+    btc = per_swap["BTC-USDT-SWAP"]
+    eth = per_swap["ETH-USDT-SWAP"]
+    if btc.seed_count != eth.seed_count or len(btc.seed_win_loss_sums) != len(eth.seed_win_loss_sums):
+        raise ValueError("Mismatched per-swap coin-flip seed lengths")
+
+    seed_pfs: list[tuple[Fraction | None, bool]] = []
+    seed_totals: list[Fraction] = []
+    seed_wl: list[tuple[Fraction, Fraction]] = []
+    beaten = 0
+
+    for (b_wins, b_losses), (e_wins, e_losses) in zip(
+        btc.seed_win_loss_sums, eth.seed_win_loss_sums, strict=True
+    ):
+        wins = b_wins + e_wins
+        losses = b_losses + e_losses
+        total_net = wins - losses
+        if wins == 0 and losses == 0:
+            pf_pair: tuple[Fraction | None, bool] = (None, False)
+        elif losses == 0:
+            pf_pair = (None, True)
+        elif wins == 0:
+            pf_pair = (Fraction(0), False)
+        else:
+            pf_pair = (wins / losses, False)
+        seed_pfs.append(pf_pair)
+        seed_totals.append(total_net)
+        seed_wl.append((wins, losses))
+        if compare_profit_factors(model_combined_pf, pf_pair) > 0:
+            beaten += 1
+
+    seed_count = btc.seed_count
+    percentile = Fraction(100 * beaten, seed_count) if seed_count > 0 else None
+    return CoinFlipResult(
+        inst_id="COMBINED",
+        seed_count=seed_count,
+        trade_count=btc.trade_count + eth.trade_count,
+        beaten_seeds=beaten,
+        pf_percentile=percentile,
+        exceeds_p95=exceeds_coin_flip_p95(beaten_seeds=beaten, seed_count=seed_count),
+        seed_pfs=tuple(seed_pfs),
+        seed_total_net_bps=tuple(seed_totals),
+        seed_win_loss_sums=tuple(seed_wl),
     )

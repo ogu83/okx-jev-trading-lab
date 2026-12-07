@@ -94,6 +94,7 @@ def test_15_candidate_grid_count_and_inconclusive_under_200_trades():
     assert result["candidate_count"] == 15
     assert result["horizon_configurations_attempted"] == 3
     assert len(result["candidates"]) == 15
+    assert all("combined" in c["coin_flip"] for c in result["candidates"])
     assert all(not c["qualifies"] for c in result["candidates"])
     assert result["selection_status"] == "INCONCLUSIVE"
     assert result["eligibility_status"] == "INCONCLUSIVE"

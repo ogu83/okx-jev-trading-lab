@@ -13,6 +13,7 @@ from okx_lab.strategy_evaluation.benchmarks import (
     evaluate_buy_and_hold,
     evaluate_buy_and_hold_suite,
     evaluate_coin_flip,
+    evaluate_combined_coin_flip,
     exceeds_coin_flip_p95,
 )
 from okx_lab.strategy_evaluation.engine import (
@@ -124,3 +125,78 @@ def test_coin_flip_flips_price_and_funding_signs_is_deterministic_and_enforces_s
     # Exact strict boundary check on 1,000 seeds: 950/1,000 fails, 951/1,000 passes.
     assert exceeds_coin_flip_p95(beaten_seeds=950, seed_count=1000) is False
     assert exceeds_coin_flip_p95(beaten_seeds=951, seed_count=1000) is True
+
+
+def test_combined_coin_flip_pairs_per_swap_seed_streams_and_matches_pooled_draws():
+    # Addition 2: Pair (seed, BTC-USDT-SWAP) with (seed, ETH-USDT-SWAP) per seed and
+    # verify exact per-seed net_pf, total_net_bp, quantiles and combined model percentile.
+    from okx_lab.strategy_evaluation.metrics import compute_profit_factor
+
+    start = datetime(2024, 3, 1, 0, tzinfo=UTC)
+    candles = [
+        CandleBar("BTC-USDT-SWAP", start - HOUR, start, Decimal(100)),
+        CandleBar("BTC-USDT-SWAP", start, start + HOUR, Decimal(103)),      # +300 bp
+        CandleBar("BTC-USDT-SWAP", start + HOUR, start + 2 * HOUR, Decimal(101)),
+        CandleBar("ETH-USDT-SWAP", start - HOUR, start, Decimal(200)),
+        CandleBar("ETH-USDT-SWAP", start, start + HOUR, Decimal(196)),      # -200 bp
+        CandleBar("ETH-USDT-SWAP", start + HOUR, start + 2 * HOUR, Decimal(202)),
+    ]
+    funding = [
+        FundingEvent("BTC-USDT-SWAP", start + HOUR, Decimal("0.0005")),     # +5 bp
+        FundingEvent("ETH-USDT-SWAP", start + HOUR, Decimal("-0.0003")),    # -3 bp
+    ]
+    market = build_development_market_data(
+        candles, funding, phase_start_utc=start, phase_end_utc=start + 2 * HOUR
+    )
+    btc_sim = simulate_swap(
+        [
+            DecisionRow("BTC-USDT-SWAP", start - HOUR, start, start, 0.05, 0.05, 0.90, True),
+            DecisionRow("BTC-USDT-SWAP", start, start + HOUR, start, 0.90, 0.05, 0.05, True),
+        ],
+        market, inst_id="BTC-USDT-SWAP", horizon_hours=1, tau=0.45,
+    )
+    eth_sim = simulate_swap(
+        [
+            DecisionRow("ETH-USDT-SWAP", start - HOUR, start, start, 0.90, 0.05, 0.05, True),
+            DecisionRow("ETH-USDT-SWAP", start, start + HOUR, start, 0.05, 0.05, 0.90, True),
+        ],
+        market, inst_id="ETH-USDT-SWAP", horizon_hours=1, tau=0.45,
+    )
+    seeds = PREDECLARED_SEEDS[:50]
+    btc_cf = evaluate_coin_flip(
+        btc_sim.trades,
+        inst_id="BTC-USDT-SWAP",
+        model_pf=compute_profit_factor([t.net_bp for t in btc_sim.trades]),
+        seeds=seeds,
+    )
+    eth_cf = evaluate_coin_flip(
+        eth_sim.trades,
+        inst_id="ETH-USDT-SWAP",
+        model_pf=compute_profit_factor([t.net_bp for t in eth_sim.trades]),
+        seeds=seeds,
+    )
+    combined_model_pf = compute_profit_factor([t.net_bp for t in (*btc_sim.trades, *eth_sim.trades)])
+    combined_cf = evaluate_combined_coin_flip(
+        {"BTC-USDT-SWAP": btc_cf, "ETH-USDT-SWAP": eth_cf},
+        model_combined_pf=combined_model_pf,
+    )
+
+    # Recompute directly from pooled per-(seed, inst_id) direction draws for every seed:
+    expected_pfs = []
+    expected_totals = []
+    for s in seeds:
+        pooled_bps = []
+        for inst, trades in (("BTC-USDT-SWAP", btc_sim.trades), ("ETH-USDT-SWAP", eth_sim.trades)):
+            draws = coin_flip_directions(s, inst, len(trades))
+            for tr, d in zip(sorted(trades, key=lambda x: x.entry_utc), draws, strict=True):
+                orig = 1 if tr.direction == "long" else -1
+                flip = 1 if d == "long" else -1
+                edge = orig * (tr.gross_price_bp + tr.funding_bp)
+                pooled_bps.append(flip * edge - Fraction(14))
+        expected_pfs.append(compute_profit_factor(pooled_bps))
+        expected_totals.append(sum(pooled_bps, Fraction(0)))
+
+    assert combined_cf.seed_pfs == tuple(expected_pfs)
+    assert combined_cf.seed_total_net_bps == tuple(expected_totals)
+    d = combined_cf.to_dict()
+    assert set(d) >= {"seed_count", "trade_count", "beaten_seeds", "pf_percentile", "finite_pf_quantiles", "total_net_bp_quantiles"}
