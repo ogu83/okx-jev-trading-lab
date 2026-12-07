@@ -106,9 +106,17 @@ Class counts and shares above cover the development window `[2024-03-01 00:00, 2
 
 Diagnostics above are informational classification metrics only (`18` development folds, `13,176` prediction rows/swap, `16` holdout folds, `11,060` label-free prediction rows/swap; no threshold selection, PnL engine or holdout scoring has run). All 11 protected artifact trees matched before and after `DM6.2`. Suite passed `116 passed, 3 skipped` by default and `119 passed, 0 skipped` with `OKX_DATASET_CHECKPOINT=1`.
 
+## DM6.3 and DM6.4 synthetic strategy-evaluation checkpoint (2026-12-07)
+
+`DM6.2` was approved (`agent_prompt_2.md`), pinning the three prediction artifact directories (`1h` `runs/stage-1/direction-model`, `4h` `runs/stage-1/direction-model-4h`, `8h` `runs/stage-1/direction-model-8h`) for `DM6.5`. Implemented `DM6.3` (`7959946`) and `DM6.4` (`02511c8`) under `src/okx_lab/strategy_evaluation/` and `tests/strategy_evaluation/` using **synthetic fixtures only** (zero real predictions, real candles or real funding read or executed; no `score-holdout` command built):
+
+- **PnL engine and structural holdout wall (`engine.py`):** reuses `okx_lab.direction_model.decisions.decide` at each candidate `tau` with point-in-time availability (`range_fraction_1h is not None` and unmasked `[t_entry - 1h, t_entry)`), never reads `label` or `forward_return`, enforces non-overlapping `H`-hour `1x` unit-notional holds (`7 bp` per fill, `14 bp` round trip), attributes actual-time realized funding in `(entry_utc, actual_exit_utc]` using exact `Decimal` and `Fraction` arithmetic, delays halt-trapped exits to the first unmasked reference price (verified on the `2022-12-18 08:00Z -> 20:00Z` fixture including `18:54Z` funding), and structurally strips all post-`2025-09-01 00:00 UTC` candles (`open_time >= 2025-09-01 00:00 UTC`) and funding (`settlement_time > 2025-09-01 00:00 UTC`) before constructing `PhaseMarketData` while also raising on any lookup or row crossing the wall.
+- **Metrics, benchmarks and 15-candidate selector (`metrics.py`, `benchmarks.py`, `selection.py`, `__main__.py`):** implements identical hourly mark-to-market `max_drawdown_bp` and `risk_adjusted_return = total_net_bp / max_drawdown_bp` for both the model and funded long buy-and-hold (retaining `closed_trade_max_drawdown_bp`, raw `total_net_bp` and labeled `maker_sensitivity` as secondary/informational diagnostics), deterministic 1,000-seed coin flip (`202612070000..202612070999`, per-`(seed, inst_id)` SHA-256 RNG streams, strict `>= 951 / 1,000` exceedance), 15-candidate `(H, tau)` exact-`Fraction` unweighted-mean `net_pf` selection (`>= 200` trades/swap floor, tie-break higher `tau` then longer `H`, `ELIGIBLE` vs `DM6_ROUND_FAIL` vs `INCONCLUSIVE`), and the development-only CLI `evaluate-development`.
+- **Verification:** all 15 protected artifact trees matched before and after `DM6.3` + `DM6.4`. Suite passed `134 passed, 3 skipped` by default and `137 passed, 0 skipped` with `OKX_DATASET_CHECKPOINT=1`.
+
 ## Next step
 
-Await review of the `DM6.2` checkpoint before proceeding to `DM6.3` and `DM6.4`. Holdout scoring has not run.
+Await review of the `DM6.3` and `DM6.4` synthetic implementation checkpoint before running `DM6.5` on the real development predictions. Holdout scoring has not run.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
