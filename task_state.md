@@ -64,13 +64,32 @@ Procedure PASS, economics FAIL; see `tasks/dm5-review.md`. Commit `68c8d11` is t
 
 ## DM6 spec approved by Oguz (2026-12-07)
 
-Oguz approved the DM6 amendments across `SPEC.md`, `SPEC-signal-dataset.md`, `SPEC-direction-model.md` and `SPEC-strategy-evaluation.md`, plus implementation slices `DM6.1` to `DM6.6` in `tasks/plan.md` and `tasks/todo.md`:
+Oguz approved the DM6 amendments across `SPEC.md`, `SPEC-signal-dataset.md`, `SPEC-direction-model.md` and `SPEC-strategy-evaluation.md`, plus implementation slices `DM6.1` to `DM6.6` in `tasks/plan.md` and `tasks/todo.md`. Pinned DM6 spec revision commit: **`bc57ca0804dbd4d87b4f0105a864b01227e46aaa`** (`DM6.2+` manifests must reference this revision).
 
 - **Approved decisions (2026-12-07):** (1) horizons `H in {1h, 4h, 8h}` (`1h` reproduces V1 Parquet byte-for-byte; `3` CatBoost configurations, `68` fits each, `label_end_utc < S - 24h` purge unchanged); (2) 1,000-seed coin flip `202612070000..202612070999` with per-`(seed, inst_id)` streams and strict `>= 951 / 1,000` exceedance; (3) `15`-candidate `(H, tau)` grid (`>= 200` non-overlapping development trades per swap) maximizing unweighted mean swap development `net_pf`, breaking ties by higher `tau` then longer `H`; (4) if Round 3 finishes as `ROUND_FAIL` or `INCONCLUSIVE`, do not score holdout and record `Stage 1 FAIL (development budget 3/3 exhausted)`; (5) point-in-time-only halt entry check (`[t_entry - 1h, t_entry)` masked/unavailable only, no lookahead into `[t_entry, t_entry + 1h)`), retaining halt-extended exits at first unmasked reference price (with `2022-12-18 08:00Z -> 20:00Z` test including `18:54Z` funding); (6) per-swap risk-adjusted buy-and-hold comparison (`risk_adjusted_return = total_net_bp / max_drawdown_bp` on identical hourly mark-to-market cumulative net bp curves in both development eligibility and holdout Stage 1 gates; `max_drawdown_bp == 0` with `total_net_bp > 0` is infinite/dominating; `total_net_bp <= 0` fails regardless of drawdown; closed-trade drawdown and raw `total_net_bp` retained as secondary/informational diagnostics).
 
+## DM6.1 multi-horizon dataset checkpoint (2026-12-07)
+
+Completed `DM6.1` in thin slices (`cf738ab` tests, `1750c7a` horizon and socket-level network-block guard). All five offline dataset builds ran network-blocked against `data/okx/snapshots/stage-0-first` (`41,779` rows per swap, `83,558` rows total per build). No file under `runs/stage-1/direction-model*`, `runs/stage-1/signal-dataset/`, `runs/stage-1/signal-dataset-replay/` or `data/okx/` changed (verified by full directory tree SHA-256 comparison). The suite passed `109 passed, 3 skipped` by default and `112 passed` (`0 skipped`) with `OKX_DATASET_CHECKPOINT=1`.
+
+- **`1h` byte-for-byte proof (`runs/stage-1/signal-dataset-1h-verify`):** `dataset.parquet` SHA-256 `42593c9460587f3d8e5e4ed4abd12e5316589d796d0b6f6ebf63c99458bfeb69` (exact match with frozen V1) and `manifest.json` SHA-256 `66b6db4b4b30a0f369bd009b858cf6d2cdd86c09db421d0411db1c9238802f86` (exact match).
+- **`4h` primary and replay (`runs/stage-1/signal-dataset-4h`, `runs/stage-1/signal-dataset-4h-replay`):** primary and replay match byte-for-byte; `manifest.json` SHA-256 `5e1fa834e41dd90889be376ef5d92f6233c1f688bb09265d7851dfce6808787c`, `dataset.parquet` SHA-256 `133392aa7a6bd20dbdcbb8bec91f63cdb35ddeec375a02bd95757e84f05fa658`.
+- **`8h` primary and replay (`runs/stage-1/signal-dataset-8h`, `runs/stage-1/signal-dataset-8h-replay`):** primary and replay match byte-for-byte; `manifest.json` SHA-256 `c016288e9d6ed38779f566b0bb23260ec489f9f2ac708f74ce71997dd1ef9219`, `dataset.parquet` SHA-256 `4175068d36ba4763f31071b392b4c48142ca55b50f68fd5d614e4a72d302a448`.
+
+| Horizon | Swap | Grid rows | Grid valid / masked / missing / window_end | Dev valid rows | Dev `long` (%) | Dev `short` (%) | Dev `no_trade` (%) |
+|---|---|---:|---|---:|---:|---:|---:|
+| `1h` | `BTC-USDT-SWAP` | 41,779 | `41,766 / 12 / 0 / 1` | 13,176 | `4,511` (`34.24%`) | `4,251` (`32.26%`) | `4,414` (`33.50%`) |
+| `1h` | `ETH-USDT-SWAP` | 41,779 | `41,766 / 12 / 0 / 1` | 13,176 | `5,132` (`38.95%`) | `4,864` (`36.92%`) | `3,180` (`24.13%`) |
+| `4h` | `BTC-USDT-SWAP` | 41,779 | `41,760 / 15 / 0 / 4` | 13,176 | `5,552` (`42.14%`) | `5,166` (`39.21%`) | `2,458` (`18.66%`) |
+| `4h` | `ETH-USDT-SWAP` | 41,779 | `41,760 / 15 / 0 / 4` | 13,176 | `5,899` (`44.77%`) | `5,660` (`42.96%`) | `1,617` (`12.27%`) |
+| `8h` | `BTC-USDT-SWAP` | 41,779 | `41,752 / 19 / 0 / 8` | 13,176 | `6,037` (`45.82%`) | `5,492` (`41.68%`) | `1,647` (`12.50%`) |
+| `8h` | `ETH-USDT-SWAP` | 41,779 | `41,752 / 19 / 0 / 8` | 13,176 | `6,235` (`47.32%`) | `5,855` (`44.44%`) | `1,086` (`8.24%`) |
+
+Class counts and shares above cover the development window `[2024-03-01 00:00, 2025-09-01 00:00) UTC` only (`0` masked, `0` missing_input, `0` window_end in development); holdout-period labels were neither read nor reported.
+
 ## Next step
 
-Implement `DM6.1` only (tests first, then horizon/offline-guard implementation, then network-blocked `1h` verify, `4h` and `8h` builds and replays) and stop at the `DM6.1` checkpoint. Holdout scoring has not run.
+Await Oguz's review of the `DM6.1` checkpoint and approval of the pinned `4h` and `8h` dataset hashes before starting `DM6.2`. Holdout scoring has not run.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
