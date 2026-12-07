@@ -58,9 +58,13 @@ Selected tau **0.50** under the predeclared rule. All 68 fits completed under on
 
 The grid, informational returns and full hashes are in `runs/stage-1/direction-model-development-review.json`. Both prediction files and the original development diagnostics are in `runs/stage-1/direction-model/`. The suite passed 92 tests with two opt-in signal dataset checks skipped.
 
+## DM5 verdict (2026-12-07)
+
+Procedure PASS, economics FAIL; see `tasks/dm5-review.md`. The model has real directional skill (about 50% hit rate vs about 33% to 38% random) but the gross 1h edge (+8.3 bp BTC, +2.3 bp ETH at tau 0.50) is below the 14 bp round trip, so net is negative at every qualifying tau before funding. Oguz chose path A: holdout stays unscored, DM5 artifacts stay unchanged (tag `dm5-v1`), and tau 0.50 is not frozen for holdout. Development round budget: 1 of 3 used.
+
 ## Next step
 
-Await DM5 development review. Holdout scoring has not run.
+DM6 spec round (spec only, no code until approved): longer label horizons (1h reference, 4h, 8h), a strategy-evaluation PnL engine on development only, and selection by development net profit factor. Coding agent prompt is in the 2026-12-07 review session. Holdout scoring has not run.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
