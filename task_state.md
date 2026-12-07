@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-07)
-**DM6.5 development review complete (`DM6_ROUND_FAIL`, Round 2 of 3 used).** Holdout remains unscored; awaiting Oguz's decision on Round 3 vs Stage 1 FAIL.
+**DM7 Round 3 feature amendment drafted (`DM7 draft, pending approval (2026-12-07)`).** DM6 Round 2 `DM6_ROUND_FAIL` verified by independent recomputation; Oguz approved final Round 3 with new `stage-0-first` features only (`<= 168h` lookback). Spec-only draft awaiting Oguz's approval before DM7.1.
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -136,10 +136,22 @@ Ran network-blocked `python -m okx_lab.strategy_evaluation evaluate-development`
   - Verdict: **`eligibility_status = DM6_ROUND_FAIL`**. Development round budget used: **2 of 3** (`1` round remaining). Holdout remains **UNSCORED**, `(8h, 0.55)` is **NOT** frozen for holdout, and no `score-holdout` command exists or has run.
   - Informational maker sensitivity (`2 bp` maker fee + `2 bp` slippage = `8 bp` round trip; unvalidated without historical L2 order-book depth, excluded from selection and all gates) on `(8h, 0.55)`: BTC `net_pf = 1.068344` (`+1,237.50 bp`), ETH `net_pf = 0.996707` (`-106.78 bp`), combined `net_pf = 1.022375` (`+1,130.72 bp`).
 - **Integrity:** all 15 protected artifact directory/file trees matched their pre-run SHA-256 digests exactly. Suite passed `142 passed, 3 skipped` by default and `145 passed, 0 skipped` with `OKX_DATASET_CHECKPOINT=1`.
+- **Independent review verification (2026-12-07, `agent_prompt_4.md`):** Round 2 `DM6_ROUND_FAIL` verified by an independent float recomputation from raw candles, funding, predictions and `range_fraction_1h` (reproducing trade counts, net PF to 6 decimals and total net bp to `0.01 bp` on both swaps across `(8h, 0.55)`, `(4h, 0.50)` and `(1h, 0.45)`, and confirming buy-and-hold within `1 bp` per component). **Decision by Oguz (2026-12-07):** approved spending final development Round 3 of 3 (`DM7`) on new feature families from `stage-0-first` only (`<= 168h` lookback), keeping horizons, CatBoost configuration, splits, purge, PnL engine, costs, benchmarks, seeds, selection rule and gates fixed; if Round 3 fails, Stage 1 is `FAIL` and the holdout is never scored.
+
+## DM7 Round 3 feature amendment draft (`DM7 draft, pending approval (2026-12-07)`)
+
+Drafted the Round 3 (`DM7`) spec-only amendments across `SPEC.md`, `SPEC-signal-dataset.md`, `SPEC-direction-model.md`, `SPEC-strategy-evaluation.md`, `tasks/plan.md` and `tasks/todo.md`, marking every change `DM7 draft, pending approval (2026-12-07)` (zero `src/` or `tests/` code modified; zero dataset builds, model fits or evaluation runs executed):
+
+- **Feature Schema Version 2 (`schema_version = 2`, `23` ordered features):** preserves the 12 V1 features in exact V1 manifest/Parquet order (`1..12`) followed by `11` point-in-time features (`13..23`) capped at `168h` lookback from `stage-0-first` candles and realized funding only:
+  1. Funding dynamics (`settlement_time < decision_utc`): `funding_rate_mean_3`, `funding_rate_mean_21`, `funding_rate_change_1`, `funding_rate_zscore_21`;
+  2. Longer trend and range position: `return_72h`, `return_168h`, `close_position_168h`;
+  3. Volatility regime: `realized_volatility_168h`, `volatility_ratio_24h_168h`;
+  4. Cross-asset: `other_swap_return_4h`, `return_spread_24h`.
+- **Anti-snooping and fixed downstream protocol:** predeclares the 23-feature allowlist prior to any v2 build (no feature importance review, selection or ablation after outputs are seen; one v2 build per horizon into `runs/stage-1/signal-dataset-v2-{1h,4h,8h}`, one model run per horizon into `runs/stage-1/direction-model-v2-{1h,4h,8h}` = `3` Round 3 configurations x `68` fits, and one Round 3 development evaluation into `runs/stage-1/strategy-evaluation-dm7-dev`). Terminal Round 3 rule: `ELIGIBLE` stops for Oguz's holdout decision; `DM7_ROUND_FAIL` or `INCONCLUSIVE` records `Stage 1 FAIL (development budget 3/3 exhausted)` with the holdout never scored.
 
 ## Next step
 
-STOP for Oguz's review of the DM6.5 Round 2 result (`DM6_ROUND_FAIL`; 2 of 3 development rounds used). Do not build or run `score-holdout` and do not draft a Round 3 spec amendment unless Oguz directs it.
+STOP and await Oguz's review and approval of the `DM7 draft, pending approval (2026-12-07)` feature list and spec amendments before implementing `DM7.1`. No code, dataset build, model run or evaluation run may start until approved.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
