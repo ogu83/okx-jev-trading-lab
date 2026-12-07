@@ -7,6 +7,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from okx_lab.direction_model import run
+from okx_lab.direction_model.__main__ import STRATEGY_SPEC_COMMIT
 from okx_lab.direction_model.inputs import load_dataset
 from okx_lab.direction_model.splits import CLASS_NAMES, DEV_START, HOLDOUT_START
 from okx_lab.signal_dataset.dataset import SCHEMA
@@ -82,3 +83,54 @@ def test_failed_run_does_not_publish_and_can_retry(dataset, tmp_path, monkeypatc
     assert len(list(tmp_path.glob("run.failed-*.json"))) == 1
     run.publish_run(dataset, output, "fixture-code", "fixture-strategy")
     assert (output / "manifest.json").is_file()
+
+
+@pytest.mark.parametrize(("horizon", "expected_excluded"), [(4, 1), (8, 2)])
+def test_multi_horizon_run_records_horizon_and_excludes_boundary_rows_in_diagnostics(tmp_path, horizon, expected_excluded):
+    assert STRATEGY_SPEC_COMMIT == "bc57ca0804dbd4d87b4f0105a864b01227e46aaa"
+    source = tmp_path / f"source-{horizon}h"
+    source.mkdir()
+    step = timedelta(hours=1)
+    training = [DEV_START - timedelta(hours=120 - i) for i in range(36)]
+    dev_dates = [DEV_START, HOLDOUT_START - timedelta(hours=5), HOLDOUT_START - timedelta(hours=1)]
+    holdout_dates = [HOLDOUT_START, HOLDOUT_START.replace(month=10)]
+    dates = training + dev_dates + holdout_dates
+    rows = []
+    for inst in INSTRUMENTS:
+        for idx, time in enumerate(dates):
+            rows.append({
+                **dict.fromkeys(FEATURE_ALLOWLIST, float(idx % 3)),
+                "inst_id": inst,
+                "bar_open_utc": time - step,
+                "decision_utc": time,
+                "label_end_utc": time + timedelta(hours=horizon),
+                "label": CLASS_NAMES[idx % 3],
+                "label_status": "valid",
+                "forward_return": 0.0,
+            })
+    parquet = source / "dataset.parquet"
+    pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), parquet)
+    p_hash = hashlib.sha256(parquet.read_bytes()).hexdigest()
+    manifest = {
+        "schema_version": 1, "horizon_hours": horizon, "source_snapshot_id": "stage-0-first",
+        "costs": {"version": 1, "round_trip_cost_bp": 14, "taker_fee_bp_per_fill": 5,
+                  "adverse_slippage_bp_per_fill": 2},
+        "feature_allowlist": FEATURE_ALLOWLIST, "dataset_file_sha256": p_hash,
+        "row_count": len(rows), "input_file_sha256": {}, "outage_list_canonical_sha256": "fixture",
+    }
+    payload = json.dumps(manifest).encode()
+    (source / "manifest.json").write_bytes(payload)
+    loaded = load_dataset(source, manifest_sha256=hashlib.sha256(payload).hexdigest(), parquet_sha256=p_hash)
+    out = tmp_path / f"run-{horizon}h"
+    run.publish_run(loaded, out, "fixture-code", STRATEGY_SPEC_COMMIT)
+    out_manifest = json.loads((out / "manifest.json").read_bytes())
+    assert out_manifest["horizon_hours"] == horizon
+    assert out_manifest["strategy_evaluation_spec_commit"] == STRATEGY_SPEC_COMMIT
+    holdout = pq.read_table(out / "holdout.parquet")
+    assert {"label", "label_status", "forward_return"}.isdisjoint(holdout.column_names)
+    diag = json.loads((out / "development_diagnostics.json").read_bytes())
+    for inst in INSTRUMENTS:
+        primary = diag["swaps"][inst]["primary"]
+        assert primary["rows"] == 3
+        assert primary["excluded_boundary_rows"] == expected_excluded
+        assert primary["scored_rows"] == 3 - expected_excluded

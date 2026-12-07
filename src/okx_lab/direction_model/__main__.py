@@ -4,9 +4,11 @@ import argparse
 import subprocess
 from pathlib import Path
 
-from .inputs import load_dataset
+from okx_lab.signal_dataset.dataset import block_network
 
-STRATEGY_SPEC_COMMIT = "3f9f58a4ea2264665dacf21dbfd5e5779d691820"
+from .inputs import APPROVED_DATASETS, load_dataset
+
+STRATEGY_SPEC_COMMIT = "bc57ca0804dbd4d87b4f0105a864b01227e46aaa"
 
 
 def git(*args: str) -> str:
@@ -24,23 +26,35 @@ def main() -> None:
     args = parser.parse_args()
     try:
         root = Path(git("rev-parse", "--show-toplevel"))
-        if args.dataset.resolve() != (root / "runs/stage-1/signal-dataset").resolve():
-            raise ValueError("Expected the approved signal dataset directory")
+        approved_dirs = {
+            (root / entry["relative_dir"]).resolve(): horizon
+            for horizon, entry in APPROVED_DATASETS.items()
+        }
+        resolved_dataset = args.dataset.resolve()
+        if resolved_dataset not in approved_dirs:
+            raise ValueError("Expected one of the approved signal dataset directories (1h, 4h, 8h)")
         if args.command == "run":
-            if args.output.resolve().is_relative_to(args.dataset.resolve()):
+            if any(args.output.resolve().is_relative_to(directory) for directory in approved_dirs):
                 raise ValueError("Prediction output must be outside the dataset")
             if git("status", "--porcelain"):
                 raise ValueError("Commit the model code and configuration before the real run")
             revision = git("rev-parse", "HEAD")
             git("merge-base", "--is-ancestor", STRATEGY_SPEC_COMMIT, revision)
             git("cat-file", "-e", f"{STRATEGY_SPEC_COMMIT}:SPEC-strategy-evaluation.md")
-        dataset = load_dataset(args.dataset)
-        if args.command == "preflight":
-            print(f"Verified dataset hashes and schema for {len(dataset.rows)} rows")
-            return
-        from .run import publish_run
-        print(f"Saved prediction manifest to {publish_run(dataset, args.output, revision, STRATEGY_SPEC_COMMIT)}")
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        with block_network():
+            dataset = load_dataset(args.dataset)
+            if dataset.manifest["horizon_hours"] != approved_dirs[resolved_dataset]:
+                raise ValueError("Dataset directory horizon mismatch")
+            if args.command == "preflight":
+                print(
+                    f"Verified {dataset.manifest['horizon_hours']}h dataset hashes and schema "
+                    f"for {len(dataset.rows)} rows"
+                )
+                return
+            from .run import publish_run
+            manifest_path = publish_run(dataset, args.output, revision, STRATEGY_SPEC_COMMIT)
+        print(f"Saved prediction manifest to {manifest_path}")
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"Direction-model command failed: {exc}\n")
 
 
