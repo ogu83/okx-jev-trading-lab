@@ -278,3 +278,33 @@ def test_exact_decimal_enforcement_rejects_float_prices_and_rates():
         CandleBar(INST, stamp, stamp + HOUR, 100.5, is_masked=False)  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="Decimal"):
         FundingEvent(INST, stamp, 0.0001)  # type: ignore[arg-type]
+
+
+def test_wall_boundary_includes_exact_phase_end_settlement_and_excludes_later():
+    # Addition 1: Settlement at 2025-09-01 00:00:00Z is inside PhaseMarketData and included
+    # in both a trade exiting at the wall and buy-and-hold; 2025-09-01 08:00:00Z is absent.
+    from okx_lab.strategy_evaluation.benchmarks import evaluate_buy_and_hold
+
+    wall = DEV_PHASE_END  # 2025-09-01 00:00:00+00:00
+    phase_start = wall - 4 * HOUR  # 2025-08-31 20:00:00+00:00
+    candles = make_candles(phase_start - HOUR, [1000, 1000, 1000, 1000, 1000, 9999])
+    at_wall = FundingEvent(INST, wall, Decimal("0.0004"))               # +4 bp at 2025-09-01 00:00:00Z
+    after_wall = FundingEvent(INST, wall + 8 * HOUR, Decimal("0.0500")) # +500 bp at 2025-09-01 08:00:00Z
+    market = build_development_market_data(
+        candles, [at_wall, after_wall], phase_start_utc=phase_start, phase_end_utc=wall
+    )
+
+    assert market.funding_for(INST) == (at_wall,)
+    sim = simulate_swap(
+        [make_decision(phase_start, (0.05, 0.05, 0.90))],
+        market, inst_id=INST, horizon_hours=4, tau=0.45,
+    )
+    assert len(sim.trades) == 1
+    assert sim.trades[0].actual_exit_utc == wall
+    assert sim.trades[0].settlement_count == 1
+    assert sim.trades[0].funding_bp == Fraction(-4)
+
+    bh = evaluate_buy_and_hold(market, inst_id=INST)
+    assert bh.trade.actual_exit_utc == wall
+    assert bh.trade.settlement_count == 1
+    assert bh.funding_bp == Fraction(-4)
