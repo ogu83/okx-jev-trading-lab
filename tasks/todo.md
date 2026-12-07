@@ -236,9 +236,9 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 - [ ] Implement `score-holdout` and execute it once on `[2025-09-01T00:00:00Z, 2026-12-05T19:00:00Z)` at the single frozen `(H*, tau*)`, recording the final Stage 1 `PASS` or `FAIL` verdict in `task_state.md`.
 - **Depends on** recorded Oguz approval of an `ELIGIBLE` development review and final approval of `SPEC-strategy-evaluation.md`.
 
-## Stage 1 DM7 Round 3 tasks (`DM7 draft, pending approval (2026-12-07)`)
+## Stage 1 DM7 Round 3 tasks (`DM7 approved by Oguz (2026-12-07)`)
 
-**DM7 draft, pending approval (2026-12-07).** Do not start any DM7 code, build or run until Oguz approves the DM7 feature list and spec amendments. Implement in thin verified slices (`$stagePython = '.\.venv\Scripts\python.exe'`), tests first in every slice, keeping one local commit per completed slice. Never modify `data/okx/snapshots/stage-0-first`, `runs/stage-1/signal-dataset*` (v1), `runs/stage-1/direction-model*` (v1/DM6) or `runs/stage-1/strategy-evaluation-dev*` (DM6), never inspect feature importances to alter the 23-feature allowlist, and never read or join holdout outcomes.
+**DM7 approved by Oguz (2026-12-07).** Implement in thin verified slices (`$stagePython = '.\.venv\Scripts\python.exe'`), tests first in every slice, keeping one local commit per completed slice. Never modify `data/okx/snapshots/stage-0-first`, `runs/stage-1/signal-dataset*` (v1), `runs/stage-1/direction-model*` (v1/DM6) or `runs/stage-1/strategy-evaluation-dev*` (DM6), never inspect feature importances to alter the 23-feature allowlist, and never read or join holdout outcomes.
 
 ### DM7.1. Feature Schema Version 2 (`23`-feature) signal datasets (`1h`, `4h`, `8h`)
 
@@ -250,7 +250,7 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 - [ ] Implement `--schema-version {1, 2}` (default `1`) in `src/okx_lab/signal_dataset/features.py`, `dataset.py` and `__main__.py`, and run network-blocked primary and offline replay v2 builds for `1h`, `4h` and `8h` (`runs/stage-1/signal-dataset-v2-{1h,4h,8h}` and `*-replay`), verifying byte-identical Parquet and manifest SHA-256 digests and exact equality of the first 12 features and label columns with the frozen Schema Version 1 datasets.
 - **Depends on** approved DM7 specs. **Files** `src/okx_lab/signal_dataset/features.py`, `dataset.py`, `__main__.py`, `tests/signal_dataset/test_features.py`, `test_alignment.py`, `test_dataset.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset` and the `--schema-version 2` `build` commands in [SPEC-signal-dataset.md](../SPEC-signal-dataset.md).
 
-**Checkpoint after DM7.1 (`DM7 draft, pending approval (2026-12-07)`).** Verify primary vs replay SHA-256 digests for `signal-dataset-v2-{1h,4h,8h}`, confirm shared V1 feature/label equality and expected warm-up/post-halt null counts (without reporting holdout-period label counts), and pin the three v2 dataset and manifest SHA-256 hashes before DM7.2.
+**Checkpoint after DM7.1 (`DM7 approved by Oguz (2026-12-07)`).** Verify primary vs replay SHA-256 digests for `signal-dataset-v2-{1h,4h,8h}`, confirm shared V1 feature/label equality and expected warm-up/post-halt null counts (without reporting holdout-period label counts), and pin the three v2 dataset and manifest SHA-256 hashes before DM7.2.
 
 ### DM7.2. Schema Version 2 direction-model registry and Round 3 (`1h`, `4h`, `8h`) runs
 
@@ -258,7 +258,7 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 - [ ] Update `src/okx_lab/direction_model/inputs.py`, `run.py` and `__main__.py` to register the pinned Schema Version 2 datasets and approved DM7 `STRATEGY_SPEC_COMMIT`. Run `preflight` and network-blocked primary + offline replay runs for `1h`, `4h` and `8h` (`runs/stage-1/direction-model-v2-{1h,4h,8h}` and `*-replay`), confirming byte-identical primary/replay digests, `68/68` fits per horizon (`3` Round 3 configurations, `204` fits total) and development-only diagnostics (with zero feature-importance inspection or feature pruning).
 - **Depends on** approved DM7.1 checkpoint. **Files** `src/okx_lab/direction_model/inputs.py`, `run.py`, `__main__.py`, `tests/direction_model/test_model_inputs.py`, `test_run.py`. **Verify** with `& $stagePython -m pytest -q tests/direction_model` and the v2 `preflight` / `run` commands in [SPEC-direction-model.md](../SPEC-direction-model.md).
 
-**Checkpoint after DM7.2 (`DM7 draft, pending approval (2026-12-07)`).** Verify all three v2 run manifests, Parquet SHA-256 digests, `68/68` fit counts, purge counts and label-free `holdout.parquet` schemas before DM7.3.
+**Checkpoint after DM7.2 (`DM7 approved by Oguz (2026-12-07)`).** Verify all three v2 run manifests, Parquet SHA-256 digests, `68/68` fit counts, purge counts and label-free `holdout.parquet` schemas before DM7.3.
 
 ### DM7.3. Run DM7 Round 3 development evaluation and record terminal development verdict
 

@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-07)
-**DM7 Round 3 feature amendment drafted (`DM7 draft, pending approval (2026-12-07)`).** DM6 Round 2 `DM6_ROUND_FAIL` verified by independent recomputation; Oguz approved final Round 3 with new `stage-0-first` features only (`<= 168h` lookback). Spec-only draft awaiting Oguz's approval before DM7.1.
+**DM7 Round 3 feature schema approved by Oguz (`DM7 approved by Oguz (2026-12-07)`).** Implementing `DM7.1` (Feature Schema Version 2 `1h`, `4h` and `8h` signal datasets).
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -138,20 +138,15 @@ Ran network-blocked `python -m okx_lab.strategy_evaluation evaluate-development`
 - **Integrity:** all 15 protected artifact directory/file trees matched their pre-run SHA-256 digests exactly. Suite passed `142 passed, 3 skipped` by default and `145 passed, 0 skipped` with `OKX_DATASET_CHECKPOINT=1`.
 - **Independent review verification (2026-12-07, `agent_prompt_4.md`):** Round 2 `DM6_ROUND_FAIL` verified by an independent float recomputation from raw candles, funding, predictions and `range_fraction_1h` (reproducing trade counts, net PF to 6 decimals and total net bp to `0.01 bp` on both swaps across `(8h, 0.55)`, `(4h, 0.50)` and `(1h, 0.45)`, and confirming buy-and-hold within `1 bp` per component). **Decision by Oguz (2026-12-07):** approved spending final development Round 3 of 3 (`DM7`) on new feature families from `stage-0-first` only (`<= 168h` lookback), keeping horizons, CatBoost configuration, splits, purge, PnL engine, costs, benchmarks, seeds, selection rule and gates fixed; if Round 3 fails, Stage 1 is `FAIL` and the holdout is never scored.
 
-## DM7 Round 3 feature amendment draft (`DM7 draft, pending approval (2026-12-07)`)
+## DM7 spec approved by Oguz (2026-12-07)
 
-Drafted the Round 3 (`DM7`) spec-only amendments across `SPEC.md`, `SPEC-signal-dataset.md`, `SPEC-direction-model.md`, `SPEC-strategy-evaluation.md`, `tasks/plan.md` and `tasks/todo.md`, marking every change `DM7 draft, pending approval (2026-12-07)` (zero `src/` or `tests/` code modified; zero dataset builds, model fits or evaluation runs executed):
+Oguz approved the Round 3 (`DM7`) amendments (`DM7 approved by Oguz (2026-12-07)`) across `SPEC.md`, `SPEC-signal-dataset.md`, `SPEC-direction-model.md`, `SPEC-strategy-evaluation.md`, `tasks/plan.md` and `tasks/todo.md` as drafted:
 
-- **Feature Schema Version 2 (`schema_version = 2`, `23` ordered features):** preserves the 12 V1 features in exact V1 manifest/Parquet order (`1..12`) followed by `11` point-in-time features (`13..23`) capped at `168h` lookback from `stage-0-first` candles and realized funding only:
-  1. Funding dynamics (`settlement_time < decision_utc`): `funding_rate_mean_3`, `funding_rate_mean_21`, `funding_rate_change_1`, `funding_rate_zscore_21`;
-  2. Longer trend and range position: `return_72h`, `return_168h`, `close_position_168h`;
-  3. Volatility regime: `realized_volatility_168h`, `volatility_ratio_24h_168h`;
-  4. Cross-asset: `other_swap_return_4h`, `return_spread_24h`.
-- **Anti-snooping and fixed downstream protocol:** predeclares the 23-feature allowlist prior to any v2 build (no feature importance review, selection or ablation after outputs are seen; one v2 build per horizon into `runs/stage-1/signal-dataset-v2-{1h,4h,8h}`, one model run per horizon into `runs/stage-1/direction-model-v2-{1h,4h,8h}` = `3` Round 3 configurations x `68` fits, and one Round 3 development evaluation into `runs/stage-1/strategy-evaluation-dm7-dev`). Terminal Round 3 rule: `ELIGIBLE` stops for Oguz's holdout decision; `DM7_ROUND_FAIL` or `INCONCLUSIVE` records `Stage 1 FAIL (development budget 3/3 exhausted)` with the holdout never scored.
+- **Approved decisions (2026-12-07):** (1) keep all `11` new features (`23` total in Schema Version 2, `schema_version = 2`): positions `1..12` preserve the exact V1 manifest/Parquet order, followed by positions `13..23` (`funding_rate_mean_3`, `funding_rate_mean_21`, `funding_rate_change_1`, `funding_rate_zscore_21`, `return_72h`, `return_168h`, `close_position_168h`, `realized_volatility_168h`, `volatility_ratio_24h_168h`, `other_swap_return_4h`, `return_spread_24h`); (2) `funding_rate_zscore_21 = (r[-1] - mean(r[-21:])) / pstdev(r[-21:])` over the inclusive 21-settlement window with population `pstdev` (`null` when `pstdev == 0`); (3) `close_position_168h` uses the `168` consecutive 1H bars `t - 167 .. t`; (4) keep the strict purge `label_end_utc < S - 24h` unchanged (the purge prevents label-interval overlap between training rows and the evaluation fold; backward feature lookbacks read only bars that close before `decision_utc`, creating no lookahead even when those bars lie inside older training labels); (5) output directories `runs/stage-1/signal-dataset-v2-{1h,4h,8h}`, `runs/stage-1/direction-model-v2-{1h,4h,8h}` and `runs/stage-1/strategy-evaluation-dm7-dev` (each with a `-replay` sibling), under the predeclared anti-snooping one-shot rule and terminal Round 3 rule (`Stage 1 FAIL (development budget 3/3 exhausted)` on `DM7_ROUND_FAIL` or `INCONCLUSIVE`, holdout never scored).
 
 ## Next step
 
-STOP and await Oguz's review and approval of the `DM7 draft, pending approval (2026-12-07)` feature list and spec amendments before implementing `DM7.1`. No code, dataset build, model run or evaluation run may start until approved.
+Implement `DM7.1` (tests first, then Schema Version 2 feature/dataset implementation, then network-blocked `1h`, `4h` and `8h` v2 primary and replay builds) and STOP at the `DM7.1` checkpoint.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features

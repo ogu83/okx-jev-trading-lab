@@ -145,9 +145,9 @@ DM6.3 and DM6.4 use synthetic fixtures only and can be developed alongside DM6.1
 
 **DM6.5 verdict (2026-12-07, round 2 of 3).** `DM6_ROUND_FAIL` (`runs/stage-1/strategy-evaluation-dev/development_evaluation.json`, SHA-256 `bdadf674d322baeb5fce599a92a2ad1c413b0e183b62a0b37678accc2043d449`, verified by independent float recomputation). Selected `(H*, tau*) = (8h, 0.55)` (`unweighted_mean_swap_net_pf = 0.951258`) missed all three per-swap holdout-eligibility gates; `(8h, 0.55)` is not frozen and the holdout remains unscored. Oguz approved spending final development round 3 of 3 on new point-in-time feature families (`<= 168h` lookback) from `stage-0-first` only, keeping everything else fixed.
 
-## Stage 1 DM7 Round 3 feature-amendment plan (`DM7 draft, pending approval (2026-12-07)`)
+## Stage 1 DM7 Round 3 feature-amendment plan (`DM7 approved by Oguz (2026-12-07)`)
 
-**DM7 draft, pending approval (2026-12-07).** Implement final development round 3 of 3 in thin verified slices only after Oguz approves the DM7 spec amendments in [SPEC.md](../SPEC.md), [SPEC-signal-dataset.md](../SPEC-signal-dataset.md), [SPEC-direction-model.md](../SPEC-direction-model.md) and [SPEC-strategy-evaluation.md](../SPEC-strategy-evaluation.md). Keep all V1 (`dm5-v1`) and DM6 datasets, model artifacts, evaluation outputs and holdout rows untouched. Under the predeclared anti-snooping rule, the 23-feature Schema Version 2 allowlist is fixed before any v2 build, and no feature importance review, selection or ablation may modify it after outputs are seen.
+**DM7 approved by Oguz (2026-12-07).** Implement final development round 3 of 3 in thin verified slices only after Oguz approves the DM7 spec amendments in [SPEC.md](../SPEC.md), [SPEC-signal-dataset.md](../SPEC-signal-dataset.md), [SPEC-direction-model.md](../SPEC-direction-model.md) and [SPEC-strategy-evaluation.md](../SPEC-strategy-evaluation.md). Keep all V1 (`dm5-v1`) and DM6 datasets, model artifacts, evaluation outputs and holdout rows untouched. Under the predeclared anti-snooping rule, the 23-feature Schema Version 2 allowlist is fixed before any v2 build, and no feature importance review, selection or ablation may modify it after outputs are seen.
 
 | Order | Slice | Depends on | Review evidence and checkpoint |
 |---|---|---|---|
