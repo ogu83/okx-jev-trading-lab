@@ -60,11 +60,17 @@ The grid, informational returns and full hashes are in `runs/stage-1/direction-m
 
 ## DM5 verdict (2026-12-07)
 
-Procedure PASS, economics FAIL; see `tasks/dm5-review.md`. The model has real directional skill (about 50% hit rate vs about 33% to 38% random) but the gross 1h edge (+8.3 bp BTC, +2.3 bp ETH at tau 0.50) is below the 14 bp round trip, so net is negative at every qualifying tau before funding. Oguz chose path A: holdout stays unscored, DM5 artifacts stay unchanged (tag `dm5-v1`), and tau 0.50 is not frozen for holdout. Development round budget: 1 of 3 used.
+Procedure PASS, economics FAIL; see `tasks/dm5-review.md`. Commit `68c8d11` is tagged `dm5-v1` and recorded in commit `d1f7a7f`. The model has real directional skill (about 50% hit rate vs about 33% to 38% random) but the gross 1h edge (+8.3 bp BTC, +2.3 bp ETH at tau 0.50) is below the 14 bp round trip, so net is negative at every qualifying tau before funding. Oguz chose path A: holdout stays unscored, DM5 artifacts stay unchanged (tag `dm5-v1`), and tau 0.50 is not frozen for holdout. Development round budget: 1 of 3 used.
+
+## DM6 spec approved by Oguz (2026-12-07)
+
+Oguz approved the DM6 amendments across `SPEC.md`, `SPEC-signal-dataset.md`, `SPEC-direction-model.md` and `SPEC-strategy-evaluation.md`, plus implementation slices `DM6.1` to `DM6.6` in `tasks/plan.md` and `tasks/todo.md`:
+
+- **Approved decisions (2026-12-07):** (1) horizons `H in {1h, 4h, 8h}` (`1h` reproduces V1 Parquet byte-for-byte; `3` CatBoost configurations, `68` fits each, `label_end_utc < S - 24h` purge unchanged); (2) 1,000-seed coin flip `202612070000..202612070999` with per-`(seed, inst_id)` streams and strict `>= 951 / 1,000` exceedance; (3) `15`-candidate `(H, tau)` grid (`>= 200` non-overlapping development trades per swap) maximizing unweighted mean swap development `net_pf`, breaking ties by higher `tau` then longer `H`; (4) if Round 3 finishes as `ROUND_FAIL` or `INCONCLUSIVE`, do not score holdout and record `Stage 1 FAIL (development budget 3/3 exhausted)`; (5) point-in-time-only halt entry check (`[t_entry - 1h, t_entry)` masked/unavailable only, no lookahead into `[t_entry, t_entry + 1h)`), retaining halt-extended exits at first unmasked reference price (with `2022-12-18 08:00Z -> 20:00Z` test including `18:54Z` funding); (6) per-swap risk-adjusted buy-and-hold comparison (`risk_adjusted_return = total_net_bp / max_drawdown_bp` on identical hourly mark-to-market cumulative net bp curves in both development eligibility and holdout Stage 1 gates; `max_drawdown_bp == 0` with `total_net_bp > 0` is infinite/dominating; `total_net_bp <= 0` fails regardless of drawdown; closed-trade drawdown and raw `total_net_bp` retained as secondary/informational diagnostics).
 
 ## Next step
 
-DM6 spec round (spec only, no code until approved): longer label horizons (1h reference, 4h, 8h), a strategy-evaluation PnL engine on development only, and selection by development net profit factor. Coding agent prompt is in the 2026-12-07 review session. Holdout scoring has not run.
+Implement `DM6.1` only (tests first, then horizon/offline-guard implementation, then network-blocked `1h` verify, `4h` and `8h` builds and replays) and stop at the `DM6.1` checkpoint. Holdout scoring has not run.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features

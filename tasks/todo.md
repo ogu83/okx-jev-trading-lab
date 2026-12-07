@@ -176,4 +176,62 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 & $stagePython -m okx_lab.direction_model run --dataset runs/stage-1/signal-dataset --output runs/stage-1/direction-model
 ```
 
-**Development checkpoint.** Review development results and freeze a qualifying threshold under the approved selection rule. The strategy-evaluation plan will cover the separate `score-holdout` command and its atomic one-time claim. Holdout scoring requires both development review approval and strategy-evaluation spec approval.
+**Development checkpoint (`dm5-v1`, 2026-12-07).** Procedure PASS, economics FAIL ([DM5 review](dm5-review.md)). Commit `68c8d11` is tagged `dm5-v1`; `tau = 0.50` is not frozen for holdout, and holdout remains unscored (development round 1 of 3 used).
+
+## Stage 1 DM6 tasks (`DM6 approved by Oguz (2026-12-07)`)
+
+**DM6 approved by Oguz (2026-12-07).** Implement in thin verified slices. Use `$stagePython = '.\.venv\Scripts\python.exe'` from the repository root, write tests before implementation logic in each slice, run `& $stagePython -m pytest -q` after every slice, and keep one local commit per completed slice. Never modify `runs/stage-1/signal-dataset/` or `runs/stage-1/direction-model*` (`dm5-v1`), and never read or join holdout outcomes during DM6.
+
+### DM6.1. Multi-horizon signal datasets (`1h`, `4h`, `8h`) and `1h` byte-for-byte proof
+
+- [ ] Add tests first in `tests/signal_dataset/test_labels.py` and `tests/signal_dataset/test_dataset.py` covering `horizon_hours in {1, 4, 8}`, `label_end_utc = decision_utc + H`, generalized outage-mask propagation across all `H` forward hours (verifying `2022-12-18` pre-halt source bars `07:00Z` for `1h`, `04:00..07:00Z` for `4h`, `00:00..07:00Z` for `8h`, plus masked intermediate hours), `window_end` terminal counts (`1`, `4`, `8` per swap), feature invariance across horizons, approved-horizon validation, and socket-level network blocking during dataset publication.
+- [ ] Run a network-blocked `horizon_hours = 1` verification build to `runs/stage-1/signal-dataset-1h-verify` and prove its `dataset.parquet` SHA-256 matches the frozen V1 `runs/stage-1/signal-dataset/dataset.parquet` (`42593c9460587f3d8e5e4ed4abd12e5316589d796d0b6f6ebf63c99458bfeb69`) byte-for-byte without touching `runs/stage-1/signal-dataset/`.
+- [ ] Build and offline-replay `horizon_hours = 4` (`runs/stage-1/signal-dataset-4h`, `runs/stage-1/signal-dataset-4h-replay`) and `horizon_hours = 8` (`runs/stage-1/signal-dataset-8h`, `runs/stage-1/signal-dataset-8h-replay`) network-blocked from `data/okx/snapshots/stage-0-first`, confirming byte-identical Parquet and manifest digests per horizon.
+- **Depends on** approved DM6 specs. **Files** `src/okx_lab/signal_dataset/dataset.py`, `src/okx_lab/signal_dataset/__main__.py`, `tests/signal_dataset/test_labels.py`, `tests/signal_dataset/test_dataset.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset` and the offline `build` commands in [SPEC-signal-dataset.md](../SPEC-signal-dataset.md).
+
+**Checkpoint after DM6.1.** Review development-window class shares and structural status counts (`valid`, `masked`, `missing_input`, `window_end`) without reporting holdout-period label counts, confirm the `1h` byte-for-byte match, and approve the pinned `4h` and `8h` manifest and Parquet SHA-256 hashes before DM6.2.
+
+### DM6.2. Multi-horizon direction-model registry, `H <= 8h` purge tests and `4h`/`8h` runs
+
+- [ ] Write tests first in `tests/direction_model/test_model_inputs.py`, `tests/direction_model/test_splits.py` and `tests/direction_model/test_run.py` covering the pinned 3-horizon (`{1h, 4h, 8h}`) dataset/manifest SHA-256 registry, rejection of unapproved horizons or tampered digests, `label_end_utc == decision_utc + H` alignment, strict purge `label_end_utc < S - 24h` for `H in {1, 4, 8}` (confirming `25`, `28` and `32` purged rows on unmasked folds and 24h lookback embargo preservation), and label-free `holdout.parquet` schemas.
+- [ ] Update `src/okx_lab/direction_model/inputs.py`, `run.py` and `__main__.py` to validate against the approved 3-horizon registry and record `horizon_hours` and the pinned DM6 `SPEC-strategy-evaluation.md` commit in each run manifest while keeping all CatBoost parameters, folds, split dates, seed (`20261206`) and `tau` grid unchanged.
+- [ ] Run `preflight` on all three approved datasets (`1h`, `4h`, `8h`), verify the intact `dm5-v1` `1h` export (`runs/stage-1/direction-model/`), and run `okx_lab.direction_model run` for `4h` (`runs/stage-1/direction-model-4h`) and `8h` (`runs/stage-1/direction-model-8h`), confirming `68/68` completed fits per horizon (`3` configurations, `204` total fits across `{1h, 4h, 8h}`) and development-only classification diagnostics.
+- **Depends on** approved DM6.1 checkpoint. **Files** `src/okx_lab/direction_model/inputs.py`, `run.py`, `__main__.py`, `tests/direction_model/test_model_inputs.py`, `test_splits.py`, `test_run.py`. **Verify** with `& $stagePython -m pytest -q tests/direction_model` and the `preflight` / `run` commands in [SPEC-direction-model.md](../SPEC-direction-model.md).
+
+**Checkpoint after DM6.2.** Verify all three horizon run manifests, Parquet SHA-256 digests, fit counts (`68/68` each), purge counts and label-free holdout schemas before running DM6.5.
+
+### DM6.3. Strategy-evaluation PnL engine and holdout refusal guard
+
+- [ ] Write tests first in `tests/strategy_evaluation/test_engine.py` and `test_metrics.py` covering:
+  - Non-overlapping `H`-hour positions per swap (signals ignored while `decision_utc < actual_exit_utc`, no stacking, no reversal, no early exit, back-to-back entry permitted at `decision_utc == actual_exit_utc`, and `horizon_exceeds_phase_end` skip when `decision_utc + H > phase_end_utc` so development never reads at or past `2025-09-01T00:00:00Z`);
+  - Fixed `1x` unit-notional bp math with `5 bp` taker fee + `2 bp` adverse slippage per fill (`7 bp` per fill, `14 bp` round trip) and actual-time realized funding attribution on `(entry_utc, actual_exit_utc]` (testing exclusion at `settlement_time == entry_utc`, inclusion at `settlement_time == actual_exit_utc`, delayed `2022-12-18T18:54:00Z` settlement, and long-pays-positive / short-receives-positive signs);
+  - Point-in-time halt handling: block entry **only** when the reference candle `[t_entry - 1h, t_entry)` is masked or unavailable (never peeking at `[t_entry, t_entry + 1h)`), and delay exit to the first unmasked reference price when scheduled exit falls in a masked hour (explicitly testing a `1h` long entered `2022-12-18 08:00Z` exiting at `20:00Z` with `P_exit = close[19:00]` and the `18:54Z` delayed funding included);
+  - `net_pf` edge cases (`zero losses` with positive wins -> `net_pf = null, infinite_profit_factor = true`; `zero wins` with losses -> `0.0`; `zero trades` or all `0.0` trades -> `null, false`), primary hourly mark-to-market `max_drawdown_bp` (marking open positions at each unmasked hourly reference price net of `7 bp` entry cost already paid and funding already settled, plus secondary `closed_trade_max_drawdown_bp`), `risk_adjusted_return = total_net_bp / max_drawdown_bp` edge cases (`max_drawdown_bp == 0` with `total_net_bp > 0` -> infinite/dominates; `total_net_bp <= 0` -> fails regardless of drawdown), `per_fold_net_pf`, `positive_fold_share`, explicit cost-assumption metadata attached to every metric block, and isolated `maker_sensitivity`;
+  - Hard refusal (`ValueError`) when passed any `phase != "development"` row, any `decision_utc >= 2025-09-01T00:00:00Z`, any `holdout.parquet` path, or any price/funding lookup crossing `2025-09-01T00:00:00Z`.
+- [ ] Implement the deterministic development PnL engine and metric calculators in `src/okx_lab/strategy_evaluation/engine.py` and `metrics.py`.
+- **Depends on** approved DM6 specs. **Files** `src/okx_lab/strategy_evaluation/__init__.py`, `engine.py`, `metrics.py`, `tests/strategy_evaluation/test_engine.py`, `test_metrics.py`. **Verify** with `& $stagePython -m pytest -q tests/strategy_evaluation/test_engine.py tests/strategy_evaluation/test_metrics.py`.
+
+### DM6.4. Benchmarks and 15-candidate development net-PF selector
+
+- [ ] Write tests first in `tests/strategy_evaluation/test_benchmarks.py` and `test_selection.py` covering:
+  - Funded long perpetual buy-and-hold over `[phase_start_utc, phase_end_utc)` with `14 bp` round-trip fills, all actual-time realized funding in `(phase_start_utc, phase_end_utc]`, halt exit blocking, hourly mark-to-market `max_drawdown_bp` and exact `risk_adjusted_return = total_net_bp / max_drawdown_bp`;
+  - Deterministic 1,000-seed coin-flip distribution (`SEEDS = 202612070000..202612070999`) over the model's exact executed `(entry_utc, actual_exit_utc)` intervals and costs, verifying reproducibility across runs, per-`(seed, inst_id)` stream independence, and exact empirical exceedance percentile (`>= 951 / 1000` seeds beaten);
+  - 15-candidate `(H, tau)` grid selection (`H in {1, 4, 8}` by `tau in {0.40, 0.45, 0.50, 0.55, 0.60}`, `candidate_count = 15`), `>= 200` non-overlapping trades per swap floor (`INCONCLUSIVE` if none qualifies), exact `Fraction` unweighted mean swap `net_pf` maximization, tie-break by `higher tau` then `longer H` (including infinite-PF comparison), and holdout-eligibility verdict (`ELIGIBLE` vs `DM6_ROUND_FAIL` on `net_pf > 1.2` per swap, `model.risk_adjusted_return > buy_and_hold.risk_adjusted_return` with `model.total_net_bp > 0` on each swap, and `>= 951 / 1000` coin-flip PF exceedance per swap).
+- [ ] Implement `benchmarks.py`, `selection.py` and the development-only CLI `evaluate-development` in `src/okx_lab/strategy_evaluation/__main__.py` (with **no** `score-holdout` command built in this round).
+- **Depends on** DM6.3. **Files** `src/okx_lab/strategy_evaluation/benchmarks.py`, `selection.py`, `__main__.py`, `tests/strategy_evaluation/test_benchmarks.py`, `test_selection.py`. **Verify** with `& $stagePython -m pytest -q tests/strategy_evaluation`.
+
+**Checkpoint after DM6.3 and DM6.4.** Review synthetic PnL engine, boundary funding, `2022-12-18 08:00Z -> 20:00Z` halt exit, hourly mark-to-market drawdown, risk-adjusted buy-and-hold edge cases, PF edge-case, coin-flip determinism, holdout-refusal and 15-candidate selection tests before running on real development predictions.
+
+### DM6.5. Run DM6 development evaluation and stop for Round 2 review
+
+- [ ] Verify a clean working tree and all pinned SHA-256 digests for `stage-0-first` and the `1h`, `4h` and `8h` development prediction artifacts. Run `evaluate-development` across all `15` `(H, tau)` candidates (`3` horizon configurations) on `[2024-03-01T00:00:00Z, 2025-09-01T00:00:00Z)` only, writing `runs/stage-1/strategy-evaluation-dm6-development.json` and verifying byte-identical offline replay.
+- [ ] Confirm zero holdout files or post-`2025-09-01T00:00:00Z` prices/funding were accessed, record the Round 2 of 3 development summary and verdict (`ELIGIBLE`, `DM6_ROUND_FAIL`, or `INCONCLUSIVE`) in `task_state.md`, and **STOP** for Oguz's development review.
+- **Depends on** approved DM6.2 and DM6.4 checkpoints. **Verify** with `& $stagePython -m pytest -q` and the development evaluation CLI plus replay check.
+
+**DM6 development checkpoint (Round 2 of 3).** Review per-swap and combined PnL metrics, cost assumptions, fold stability, buy-and-hold and 1,000-seed coin-flip comparisons, selected `(H*, tau*)`, and holdout-eligibility status. Do not build or run `score-holdout` unless `eligibility_status == "ELIGIBLE"` and Oguz explicitly approves both the DM6 development review and `SPEC-strategy-evaluation.md`.
+
+### DM6.6. One-time atomic `score-holdout` (deferred; gated on DM6 `ELIGIBLE` review and spec approval)
+
+- [ ] **Gated slice (do not start in DM6 development round):** write tests first in `tests/strategy_evaluation/test_holdout_claim.py` covering missing spec or review approvals, `DM6_ROUND_FAIL` / `INCONCLUSIVE` rejection, mismatched SHA-256 digests, exclusive atomic Stage-1-wide claim creation keyed to `stage-0-first` manifest SHA-256 (`O_CREAT | O_EXCL`), refusal on second claim across alternate `--output` or alternate horizon `H`, and retention of `failed`/`incomplete` claims after an injected interruption.
+- [ ] Implement `score-holdout` and execute it once on `[2025-09-01T00:00:00Z, 2026-12-05T19:00:00Z)` at the single frozen `(H*, tau*)`, recording the final Stage 1 `PASS` or `FAIL` verdict in `task_state.md`.
+- **Depends on** recorded Oguz approval of an `ELIGIBLE` development review and final approval of `SPEC-strategy-evaluation.md`.
