@@ -16,3 +16,4 @@ runs/
 *.db
 *.log
 catboost_info/
+docs/coding_task/
