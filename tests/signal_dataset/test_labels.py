@@ -53,3 +53,54 @@ def test_horizon_must_be_a_positive_whole_hour(horizon):
     hours = make_hours()
     with pytest.raises(ValueError, match="positive whole"):
         build_labels(hours, horizon, hours[-1].decision_utc)
+
+
+@pytest.mark.parametrize("inst", INSTRUMENTS)
+@pytest.mark.parametrize(("horizon", "expected_masked", "expected_window_end"), [
+    (1, 12, 1),
+    (4, 15, 4),
+    (8, 19, 8),
+])
+def test_generalized_december_18_mask_and_window_end_counts(inst, horizon, expected_masked, expected_window_end):
+    from datetime import UTC, datetime
+    from okx_lab.signal_dataset.inputs import Hour
+
+    origin = datetime(2022, 12, 18, 0, tzinfo=UTC)
+    hours = []
+    for idx in range(40):
+        price = Decimal(1000) + Decimal(5 * idx)
+        hours.append(Hour(inst, origin + idx * HOUR, masked=(8 <= idx <= 18), ohlc=(price,) * 4))
+    window_end = hours[-1].decision_utc
+    targets = build_labels(hours, horizon, window_end)
+
+    expected_masked_indices = set(range(8 - horizon, 19))
+    expected_window_end_indices = set(range(len(hours) - horizon, len(hours)))
+    for idx, bar in enumerate(hours):
+        target = targets[bar.bar_open_utc]
+        assert target.label_end_utc == bar.decision_utc + horizon * HOUR
+        if idx in expected_masked_indices:
+            assert (target.status, target.label, target.forward_return) == ("masked", None, None)
+        elif idx in expected_window_end_indices:
+            assert (target.status, target.label, target.forward_return) == ("window_end", None, None)
+        else:
+            future_close = hours[idx + horizon].ohlc[3]
+            entry_close = bar.ohlc[3]
+            assert target.status == "valid"
+            assert target.label == "long"
+            assert target.forward_return == (future_close - entry_close) / entry_close
+
+    assert sum(t.status == "masked" for t in targets.values()) == expected_masked
+    assert sum(t.status == "window_end" for t in targets.values()) == expected_window_end
+
+
+@pytest.mark.parametrize("horizon", [4, 8])
+def test_any_masked_intermediate_bar_nulls_multi_hour_label(horizon):
+    base_hours = make_hours()
+    for offset in range(1, horizon + 1):
+        hours = list(base_hours)
+        hours[offset] = replace(hours[offset], masked=True)
+        target = build_labels(hours, horizon, hours[-1].decision_utc)[hours[0].bar_open_utc]
+        assert (target.status, target.label, target.forward_return) == ("masked", None, None)
+        assert same_swap_features(hours, [], decision_utc=hours[0].decision_utc) == same_swap_features(
+            base_hours, [], decision_utc=hours[0].decision_utc
+        )

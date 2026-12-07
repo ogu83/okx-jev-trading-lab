@@ -36,6 +36,30 @@ def test_table_joins_decisions_to_forward_labels():
     assert rows[3]["label_status"] == "window_end"
 
 
+def test_features_stay_identical_across_1h_4h_and_8h_tables():
+    start = datetime(2022, 12, 18, 0, tzinfo=UTC)
+    hours = {
+        inst: tuple(
+            Hour(inst, start + i * HOUR, masked=(i == 10),
+                 ohlc=(Decimal(1000 + i), Decimal(1005 + i), Decimal(998 + i), Decimal(1002 + i)),
+                 volume_usdt=Decimal(50_000 + 100 * i))
+            for i in range(36)
+        )
+        for inst in INSTRUMENTS
+    }
+    inputs = Inputs(hours, dict.fromkeys(INSTRUMENTS, ()), {}, "", dict.fromkeys(INSTRUMENTS, ()))
+    tables = {h: assemble_table(inputs, h).to_pylist() for h in (1, 4, 8)}
+    key_and_feature_cols = ("inst_id", "bar_open_utc", "decision_utc", *FEATURE_ALLOWLIST)
+    baseline = [{col: row[col] for col in key_and_feature_cols} for row in tables[1]]
+    for horizon, rows in tables.items():
+        assert [{col: row[col] for col in key_and_feature_cols} for row in rows] == baseline
+        assert all(row["label_end_utc"] == row["decision_utc"] + timedelta(hours=horizon) for row in rows)
+        for inst in INSTRUMENTS:
+            inst_rows = [r for r in rows if r["inst_id"] == inst]
+            assert sum(r["label_status"] == "window_end" for r in inst_rows) == horizon
+            assert sum(r["label_status"] == "masked" for r in inst_rows) == 1 + horizon
+
+
 @pytest.fixture(scope="module")
 def real_build():
     if os.environ.get("OKX_DATASET_CHECKPOINT") != "1":
