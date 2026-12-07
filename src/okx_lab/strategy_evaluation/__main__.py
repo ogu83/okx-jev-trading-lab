@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import sys
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -25,6 +27,10 @@ from .selection import (
 
 def _git(*args: str) -> str:
     return subprocess.check_output(["git", *args], text=True).strip()
+
+
+def _progress(message: str) -> None:
+    print(f"[strategy-evaluation] {message}", file=sys.stderr, flush=True)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -61,8 +67,12 @@ def run_evaluate_development(args: argparse.Namespace) -> Path:
     prediction_paths = {1: args.predictions_1h, 4: args.predictions_4h, 8: args.predictions_8h}
 
     with block_network():
+        run_started = time.perf_counter()
+        _progress("start evaluate-development")
         market, snapshot_digests = load_development_market_from_snapshot(args.snapshot)
+        _progress("preflight check snapshot digests and holdout wall slice loaded")
         market_facts = verify_market_slice_facts(market)
+        _progress("preflight check market slice facts passed")
         decisions_by_horizon = {}
         horizon_provenance = {}
         for horizon in CANDIDATE_HORIZONS:
@@ -74,18 +84,22 @@ def run_evaluate_development(args: argparse.Namespace) -> Path:
             )
             decisions_by_horizon[horizon] = rows
             horizon_provenance[str(horizon)] = prov
+            _progress(f"preflight check pinned artifacts verified H={horizon}")
 
         decision_check = verify_provisional_decision_reproduction(
             decisions_by_horizon, prediction_paths
         )
+        _progress("preflight check provisional decision reproduction passed")
         report, trades_by_horizon = evaluate_development_grid_with_trades(
             decisions_by_horizon,
             market,
             fold_starts=development_fold_starts(),
+            progress=_progress,
         )
         price_check = verify_price_invariant_against_datasets(
             trades_by_horizon, dataset_paths
         )
+        _progress("preflight check price invariant passed")
         preflight = {
             "passed": True,
             "decision_reproduction": decision_check,
@@ -101,6 +115,7 @@ def run_evaluate_development(args: argparse.Namespace) -> Path:
             "preflight": preflight,
             **report,
         }
+        _progress(f"grid complete total_elapsed_s={time.perf_counter() - run_started:.1f}")
         payload_bytes = (
             json.dumps(full_payload, indent=2, sort_keys=True, allow_nan=False) + "\n"
         ).encode()

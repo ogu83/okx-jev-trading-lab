@@ -221,6 +221,26 @@ def test_eligibility_records_dm6_round_fail_when_any_gate_fails_on_either_swap()
     assert result["eligibility_status"] == "DM6_ROUND_FAIL"
 
 
+def test_progress_lines_are_ascii_and_carry_no_pnl_values():
+    lines = []
+    decisions, market, folds = _build_grid_fixture(
+        hours_count=20,
+        price_step_fn=lambda _inst, _step, p: p + Decimal("5"),
+        probs_by_horizon=lambda _h, _inst, _s: (0.05, 0.05, 0.90),
+    )
+    from okx_lab.strategy_evaluation.selection import evaluate_development_grid_with_trades
+
+    evaluate_development_grid_with_trades(
+        decisions, market, fold_starts=folds, seeds=(202612070000,), progress=lines.append
+    )
+    assert len(lines) == 15
+    for line in lines:
+        assert line.isascii()
+        assert line.startswith("candidate H=") and "tau=" in line and "elapsed_s=" in line
+        assert "bp" not in line and "pf" not in line.lower()
+    assert {line.split()[1] for line in lines} == {"H=1", "H=4", "H=8"}
+
+
 def test_cli_exposes_evaluate_development_only_and_no_score_holdout():
     parser = build_parser()
     parsed = parser.parse_args([

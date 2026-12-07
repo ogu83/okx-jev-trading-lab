@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
+from collections.abc import Callable
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from fractions import Fraction
@@ -458,6 +460,7 @@ def evaluate_development_grid_with_trades(
     min_trades_per_swap: int = MIN_TRADES_PER_SWAP,
     seeds: Sequence[int] = PREDECLARED_SEEDS,
     include_maker_sensitivity: bool = True,
+    progress: Callable[[str], None] | None = None,
 ) -> tuple[dict, dict[int, tuple[ExecutedTrade, ...]]]:
     """Evaluate all 15 (H, tau) candidates on development only and return report plus executed trades."""
     if set(decisions_by_horizon) != set(CANDIDATE_HORIZONS):
@@ -473,6 +476,7 @@ def evaluate_development_grid_with_trades(
 
     for horizon in CANDIDATE_HORIZONS:
         for tau, tau_exact in zip(CANDIDATE_TAUS, CANDIDATE_TAUS_EXACT, strict=True):
+            candidate_started = time.perf_counter()
             sims = simulate_candidate(
                 decisions_by_horizon[horizon], market, horizon_hours=horizon, tau=tau
             )
@@ -573,6 +577,11 @@ def evaluate_development_grid_with_trades(
                 }
 
             candidates_out.append(entry)
+            if progress is not None:
+                progress(
+                    f"candidate H={horizon} tau={tau:.2f} done "
+                    f"elapsed_s={time.perf_counter() - candidate_started:.1f}"
+                )
 
             if qualifies:
                 rank_key = _candidate_rank_key(
@@ -641,6 +650,7 @@ def evaluate_development_grid(
     min_trades_per_swap: int = MIN_TRADES_PER_SWAP,
     seeds: Sequence[int] = PREDECLARED_SEEDS,
     include_maker_sensitivity: bool = True,
+    progress: Callable[[str], None] | None = None,
 ) -> dict:
     """Evaluate all 15 (H, tau) candidates on development only and apply selection and eligibility rules."""
     report, _ = evaluate_development_grid_with_trades(
@@ -650,5 +660,6 @@ def evaluate_development_grid(
         min_trades_per_swap=min_trades_per_swap,
         seeds=seeds,
         include_maker_sensitivity=include_maker_sensitivity,
+        progress=progress,
     )
     return report

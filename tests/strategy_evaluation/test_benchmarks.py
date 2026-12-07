@@ -127,6 +127,123 @@ def test_coin_flip_flips_price_and_funding_signs_is_deterministic_and_enforces_s
     assert exceeds_coin_flip_p95(beaten_seeds=951, seed_count=1000) is True
 
 
+def test_coin_flip_integer_path_matches_fraction_reference_on_2000_realistic_trades():
+    # Addendum item 4: PF, totals, beaten-seed counts and percentiles equal the old Fraction path exactly.
+    import random as _random
+
+    from okx_lab.strategy_evaluation.benchmarks import _seed_rng
+    from okx_lab.strategy_evaluation.engine import build_executed_trade
+    from okx_lab.strategy_evaluation.metrics import compare_profit_factors, compute_profit_factor
+
+    rng = _random.Random(99)
+    start = datetime(2024, 3, 1, 0, tzinfo=UTC)
+    n = 2000
+    prices = [Decimal(f"{20000 + rng.randint(0, 79999)}.{rng.randint(0, 9)}") for _ in range(n + 1)]
+    candles = [
+        CandleBar("ETH-USDT-SWAP", start + (i - 1) * HOUR, start + i * HOUR, p) for i, p in enumerate(prices)
+    ]
+    funding = [
+        FundingEvent("ETH-USDT-SWAP", start + k * HOUR, Decimal(f"0.0000{rng.randint(1, 999)}"))
+        for k in range(8, n, 8)
+    ]
+    market = build_development_market_data(
+        candles, funding, phase_start_utc=start, phase_end_utc=start + n * HOUR
+    )
+    trades = [
+        build_executed_trade(
+            inst_id="ETH-USDT-SWAP",
+            direction=rng.choice(("long", "short")),
+            fold_start_utc=start,
+            entry_utc=start + i * HOUR,
+            scheduled_exit_utc=start + (i + 1) * HOUR,
+            actual_exit_utc=start + (i + 1) * HOUR,
+            entry_price=prices[i],
+            exit_price=prices[i + 1],
+            market=market,
+        )
+        for i in range(n)
+    ]
+    model_pf = compute_profit_factor([t.net_bp for t in trades])
+    seeds = PREDECLARED_SEEDS[:12]
+    fast = evaluate_coin_flip(trades, inst_id="ETH-USDT-SWAP", model_pf=model_pf, seeds=seeds)
+
+    pairs = []
+    for t in trades:
+        sign = 1 if t.direction == "long" else -1
+        edge = sign * (t.gross_price_bp + t.funding_bp)
+        pairs.append((edge - Fraction(14), -edge - Fraction(14)))
+    ref_pfs, ref_totals, ref_beaten = [], [], 0
+    for seed in seeds:
+        r = _seed_rng(seed, "ETH-USDT-SWAP")
+        wins = Fraction(0)
+        losses = Fraction(0)
+        for nl, ns in pairs:
+            v = nl if r.getrandbits(1) == 0 else ns
+            if v > 0:
+                wins += v
+            elif v < 0:
+                losses -= v
+        pf = (None, False) if wins == 0 and losses == 0 else (None, True) if losses == 0 else (
+            (Fraction(0), False) if wins == 0 else (wins / losses, False))
+        ref_pfs.append(pf)
+        ref_totals.append(wins - losses)
+        ref_beaten += compare_profit_factors(model_pf, pf) > 0
+    assert fast.seed_pfs == tuple(ref_pfs)
+    assert fast.seed_total_net_bps == tuple(ref_totals)
+    assert fast.beaten_seeds == ref_beaten
+    assert fast.pf_percentile == Fraction(100 * ref_beaten, len(seeds))
+
+
+def test_coin_flip_scaled_integer_path_equals_naive_fraction_reference():
+    # Performance refactor guard: common-denominator integer sums must equal naive exact Fraction sums.
+    import random as _random
+
+    from okx_lab.strategy_evaluation.benchmarks import _seed_rng
+    from okx_lab.strategy_evaluation.engine import build_executed_trade
+    from okx_lab.strategy_evaluation.metrics import compute_profit_factor
+
+    start = datetime(2024, 3, 1, 0, tzinfo=UTC)
+    rng = _random.Random(11)
+    prices = [Decimal(f"{60000 + rng.randint(0, 9999)}.{rng.randint(0, 9)}") for _ in range(61)]
+    candles = [
+        CandleBar("BTC-USDT-SWAP", start + (i - 1) * HOUR, start + i * HOUR, p) for i, p in enumerate(prices)
+    ]
+    funding = [
+        FundingEvent("BTC-USDT-SWAP", start + k * HOUR, Decimal(f"0.0000{rng.randint(1, 99)}"))
+        for k in range(1, 60, 7)
+    ]
+    market = build_development_market_data(
+        candles, funding, phase_start_utc=start, phase_end_utc=start + 60 * HOUR
+    )
+    trades = [
+        build_executed_trade(
+            inst_id="BTC-USDT-SWAP",
+            direction=("long" if i % 2 == 0 else "short"),
+            fold_start_utc=start,
+            entry_utc=start + i * HOUR,
+            scheduled_exit_utc=start + (i + 1) * HOUR,
+            actual_exit_utc=start + (i + 1) * HOUR,
+            entry_price=prices[i],
+            exit_price=prices[i + 1],
+            market=market,
+        )
+        for i in range(0, 59, 1)
+    ]
+    seeds = PREDECLARED_SEEDS[:20]
+    fast = evaluate_coin_flip(trades, inst_id="BTC-USDT-SWAP", model_pf=(None, True), seeds=seeds)
+
+    pairs = []
+    for t in sorted(trades, key=lambda x: x.entry_utc):
+        sign = 1 if t.direction == "long" else -1
+        edge = sign * (t.gross_price_bp + t.funding_bp)
+        pairs.append((edge - 14, -edge - 14))
+    for seed, pf, total in zip(seeds, fast.seed_pfs, fast.seed_total_net_bps, strict=True):
+        r = _seed_rng(seed, "BTC-USDT-SWAP")
+        vals = [nl if r.getrandbits(1) == 0 else ns for nl, ns in pairs]
+        assert total == sum(vals, Fraction(0))
+        assert pf == compute_profit_factor(vals)
+
+
 def test_combined_coin_flip_pairs_per_swap_seed_streams_and_matches_pooled_draws():
     # Addition 2: Pair (seed, BTC-USDT-SWAP) with (seed, ETH-USDT-SWAP) per seed and
     # verify exact per-seed net_pf, total_net_bp, quantiles and combined model percentile.

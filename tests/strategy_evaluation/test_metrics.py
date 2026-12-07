@@ -82,6 +82,79 @@ def test_hand_computed_hourly_mtm_drawdown_with_flat_and_masked_hours():
     assert maker["total_net_bp"] == float(Fraction(283 + 6))  # 8 bp RT instead of 14 bp RT
 
 
+def test_exact_fast_drawdown_matches_naive_reference_and_sum_variant():
+    # Performance refactor guard: the prefiltered/integer drawdown paths must equal a naive exact reference.
+    import random
+    from okx_lab.strategy_evaluation.metrics import max_drawdown_of_sum
+
+    def naive(curve):
+        peak = curve[0]
+        best = Fraction(0)
+        for v in curve:
+            if v > peak:
+                peak = v
+            best = max(best, peak - v)
+        return best
+
+    rng = random.Random(7)
+    for _ in range(25):
+        n = rng.randint(1, 60)
+        a = [Fraction(rng.randint(-5000, 5000), rng.randint(1, 60000)) for _ in range(n)]
+        b = [Fraction(rng.randint(-5000, 5000), rng.randint(1, 60000)) for _ in range(n)]
+        # repeat objects (flat hours share identity) and near-ties within the float margin
+        a = [a[i // 3] for i in range(n)]
+        a[-1] = a[0] + Fraction(1, 10**12)
+        assert max_drawdown_from_curve(a) == naive(a)
+        total = [x + y for x, y in zip(a, b, strict=True)]
+        assert max_drawdown_of_sum([a, b]) == naive(total)
+    # Regression guard: long flat stretches at the peak must stay linear-time (identity-deduplicated).
+    flat = [Fraction(5, 7)] + [Fraction(1, 3)] * 20000 + [Fraction(1, 5)]
+    import time as _time
+    started = _time.perf_counter()
+    assert max_drawdown_from_curve(flat) == Fraction(5, 7) - Fraction(1, 5)
+    assert max_drawdown_of_sum([flat, flat]) == 2 * (Fraction(5, 7) - Fraction(1, 5))
+    assert _time.perf_counter() - started < 5.0
+    top_flat = [Fraction(1, 3)] * 20000 + [Fraction(1, 7)]
+    assert max_drawdown_from_curve(top_flat) == Fraction(1, 3) - Fraction(1, 7)
+    assert max_drawdown_from_curve([Fraction(1, 3)] * 20000) == Fraction(0)
+    assert max_drawdown_from_curve([]) == Fraction(0)
+    assert max_drawdown_of_sum([[], []]) == Fraction(0)
+
+
+def test_integer_sum_paths_equal_fraction_reference_on_2000_realistic_trades():
+    # Addendum item 4: the scaled-integer path must return exactly the reference Fraction results.
+    import random
+    from decimal import Decimal
+
+    from okx_lab.strategy_evaluation.metrics import exact_sum, scaled_integer_view
+
+    def reference_pf(values):
+        wins = sum((v for v in values if v > 0), Fraction(0))
+        losses = sum((-v for v in values if v < 0), Fraction(0))
+        if wins == 0 and losses == 0:
+            return None, False
+        if losses == 0:
+            return None, True
+        if wins == 0:
+            return Fraction(0), False
+        return wins / losses, False
+
+    rng = random.Random(2026)
+    values = []
+    for _ in range(2000):
+        entry = Fraction(Decimal(f"{rng.randint(20000, 99999)}.{rng.randint(0, 9)}"))
+        exit_ = Fraction(Decimal(f"{rng.randint(20000, 99999)}.{rng.randint(0, 9)}"))
+        sign = rng.choice((-1, 1))
+        funding = Fraction(Decimal(f"0.0000{rng.randint(1, 999)}"))
+        values.append(Fraction(10000) * sign * (exit_ - entry) / entry - 14 - Fraction(10000) * sign * funding)
+    for subset in (values, values[:1], values[:50], [Fraction(0), Fraction(0)], [], [abs(v) for v in values[:30]],
+                   [-abs(v) for v in values[:30]]):
+        assert compute_profit_factor(subset) == reference_pf(subset)
+        assert exact_sum(subset) == sum(subset, Fraction(0))
+    scale, ints = scaled_integer_view(values[:20])
+    assert [Fraction(i, scale) for i in ints] == values[:20]
+
+
 def test_profit_factor_and_risk_adjusted_return_edge_cases():
     # Point 6: PF edge cases (zero losses, zero wins, zero trades, zero-net trades)
     assert compute_profit_factor([]) == (None, False)
