@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import socket
 from dataclasses import replace
 from pathlib import Path
 from random import Random
@@ -11,7 +12,7 @@ import pytest
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from okx_lab.signal_dataset.dataset import assemble_table
+from okx_lab.signal_dataset.dataset import APPROVED_HORIZONS, assemble_table, block_network, publish_dataset
 from okx_lab.signal_dataset.features import FEATURE_ALLOWLIST, build_features
 from okx_lab.signal_dataset.inputs import HOUR, INSTRUMENTS, Hour, Inputs, load_snapshot
 from okx_lab.signal_dataset.labels import build_labels
@@ -58,6 +59,40 @@ def test_features_stay_identical_across_1h_4h_and_8h_tables():
             inst_rows = [r for r in rows if r["inst_id"] == inst]
             assert sum(r["label_status"] == "window_end" for r in inst_rows) == horizon
             assert sum(r["label_status"] == "masked" for r in inst_rows) == 1 + horizon
+
+
+@pytest.mark.parametrize("horizon", [0, 2, 3, 6, 12, 24, True])
+def test_publish_dataset_rejects_unapproved_horizons(tmp_path: Path, horizon):
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    with pytest.raises(ValueError, match="Approved Stage 1 dataset horizons"):
+        publish_dataset(snapshot, horizon, tmp_path / "out")
+
+
+def test_offline_build_blocks_socket_connections_and_restores_afterward(tmp_path: Path, monkeypatch):
+    assert APPROVED_HORIZONS == (1, 4, 8)
+    original_connect = socket.socket.connect
+    original_create = socket.create_connection
+    with block_network():
+        with pytest.raises(RuntimeError, match="Network access is prohibited"):
+            socket.create_connection(("127.0.0.1", 80))
+        sock = socket.socket()
+        try:
+            with pytest.raises(RuntimeError, match="Network access is prohibited"):
+                sock.connect(("127.0.0.1", 80))
+        finally:
+            sock.close()
+    assert socket.socket.connect is original_connect
+    assert socket.create_connection is original_create
+
+    def attempt_network_during_load(_snapshot: Path):
+        socket.create_connection(("127.0.0.1", 80))
+
+    monkeypatch.setattr("okx_lab.signal_dataset.dataset.load_snapshot", attempt_network_during_load)
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    with pytest.raises(RuntimeError, match="Network access is prohibited"):
+        publish_dataset(snapshot, 4, tmp_path / "out-4h")
 
 
 @pytest.fixture(scope="module")
@@ -137,3 +172,44 @@ def test_real_features_match_truncated_inputs_exactly(real_build):
             expected = {name: by_decision[inst, cutoff][name] for name in FEATURE_ALLOWLIST}
             assert rebuilt[inst][cutoff] == expected, (inst, cutoff)
     print(f"{len(cutoffs)} cutoffs, {2 * len(cutoffs)} exact swap-row comparisons")
+
+
+def test_real_dm6_multi_horizon_builds_and_1h_parity():
+    if os.environ.get("OKX_DATASET_CHECKPOINT") != "1":
+        pytest.skip("Set OKX_DATASET_CHECKPOINT=1 after building offline datasets")
+    v1_dir = Path("runs/stage-1/signal-dataset")
+    verify_1h = Path("runs/stage-1/signal-dataset-1h-verify")
+    if not verify_1h.exists():
+        pytest.skip("Set up DM6.1 multi-horizon builds before running parity check")
+    assert (verify_1h / "dataset.parquet").read_bytes() == (v1_dir / "dataset.parquet").read_bytes()
+    assert (verify_1h / "manifest.json").read_bytes() == (v1_dir / "manifest.json").read_bytes()
+
+    base_table = pq.read_table(v1_dir / "dataset.parquet")
+    key_and_features = ["inst_id", "bar_open_utc", "decision_utc", *FEATURE_ALLOWLIST]
+    base_projection = base_table.select(key_and_features)
+    inputs = load_snapshot(Path("data/okx/snapshots/stage-0-first"))
+
+    for horizon in (4, 8):
+        primary = Path(f"runs/stage-1/signal-dataset-{horizon}h")
+        replay = Path(f"runs/stage-1/signal-dataset-{horizon}h-replay")
+        parquet_bytes = (primary / "dataset.parquet").read_bytes()
+        manifest_bytes = (primary / "manifest.json").read_bytes()
+        assert parquet_bytes == (replay / "dataset.parquet").read_bytes()
+        assert manifest_bytes == (replay / "manifest.json").read_bytes()
+        manifest = json.loads(manifest_bytes)
+        assert manifest["horizon_hours"] == horizon
+        assert hashlib.sha256(parquet_bytes).hexdigest() == manifest["dataset_file_sha256"]
+        table = pq.read_table(primary / "dataset.parquet")
+        assert table.select(key_and_features).equals(base_projection)
+        expected = {}
+        for inst, hours in inputs.hours.items():
+            targets = build_labels(hours, horizon, hours[-1].decision_utc)
+            for hour in hours:
+                expected[inst, hour.decision_utc] = targets[hour.bar_open_utc]
+        for row in table.select(["inst_id", "decision_utc", "label_end_utc", "label_status", "label", "forward_return"]).to_pylist():
+            target = expected.pop((row["inst_id"], row["decision_utc"]))
+            assert (row["label_end_utc"], row["label_status"], row["label"]) == (
+                target.label_end_utc, target.status, target.label
+            )
+            assert row["forward_return"] == (float(target.forward_return) if target.forward_return is not None else None)
+        assert not expected

@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from .dataset import publish_dataset
+from .dataset import APPROVED_HORIZONS, publish_dataset
 
 
 def main() -> None:
@@ -11,7 +11,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     build = commands.add_parser("build")
     build.add_argument("--snapshot", type=Path, required=True)
-    build.add_argument("--horizon-hours", type=int, required=True)
+    build.add_argument("--horizon-hours", type=int, choices=APPROVED_HORIZONS, required=True)
     build.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:

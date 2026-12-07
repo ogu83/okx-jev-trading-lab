@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+import socket
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +17,7 @@ from .inputs import SNAPSHOT_ID, Inputs, load_snapshot
 from .labels import LABEL_COSTS, build_labels
 
 SCHEMA_VERSION = 1
+APPROVED_HORIZONS = (1, 4, 8)
 CALENDAR = ("hour_of_day_utc", "day_of_week_utc")
 LOOKBACK_HOURS = {
     "return_1h": 1, "return_4h": 4, "return_24h": 24, "range_fraction_1h": 0,
@@ -51,43 +54,65 @@ def assemble_table(inputs: Inputs, horizon_hours: int) -> pa.Table:
     return pa.Table.from_pylist(rows, schema=SCHEMA)
 
 
+@contextmanager
+def block_network():
+    def deny(*_args, **_kwargs):
+        raise RuntimeError("Network access is prohibited during offline dataset builds")
+
+    original_connect = socket.socket.connect
+    original_connect_ex = socket.socket.connect_ex
+    original_create = socket.create_connection
+    socket.socket.connect = deny
+    socket.socket.connect_ex = deny
+    socket.create_connection = deny
+    try:
+        yield
+    finally:
+        socket.socket.connect = original_connect
+        socket.socket.connect_ex = original_connect_ex
+        socket.create_connection = original_create
+
+
 def publish_dataset(snapshot: Path, horizon_hours: int, output: Path) -> Path:
+    if type(horizon_hours) is not int or horizon_hours not in APPROVED_HORIZONS:
+        raise ValueError(f"Approved Stage 1 dataset horizons are {APPROVED_HORIZONS}")
     if output.resolve().is_relative_to(snapshot.resolve()):
         raise ValueError("Dataset output must be outside the source snapshot")
     if output.exists():
         raise FileExistsError(f"Dataset output already exists: {output}")
-    inputs = load_snapshot(snapshot)
-    table = assemble_table(inputs, horizon_hours)
-    counts = {}
-    for inst in sorted(inputs.hours):
-        rows = table.filter(pa.compute.equal(table["inst_id"], inst))
-        labels = Counter(rows["label"].to_pylist())
-        statuses = Counter(rows["label_status"].to_pylist())
-        counts[inst] = {
-            "classes": {name: labels[name] for name in ("long", "short", "no_trade")},
-            "statuses": {name: statuses[name] for name in ("valid", "masked", "missing_input", "window_end")},
-        }
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=output.parent, prefix=".dataset-") as staging:
-        directory = Path(staging)
-        parquet = directory / "dataset.parquet"
-        pq.write_table(table, parquet, compression="zstd")
-        manifest = {
-            "schema_version": SCHEMA_VERSION, "source_snapshot_id": SNAPSHOT_ID,
-            "input_file_sha256": inputs.input_file_sha256,
-            "outage_list_canonical_sha256": inputs.outage_list_canonical_sha256,
-            "feature_allowlist": FEATURE_ALLOWLIST, "lookback_hours": LOOKBACK_HOURS,
-            "funding_availability": "actual settlement_time strictly before decision_utc",
-            "decision_time": "bar_open_utc + 1 hour", "horizon_hours": horizon_hours,
-            "label_end_time": "decision_utc + horizon_hours",
-            "label_rule": "Close-to-close simple return, inclusive no-trade band, funding excluded",
-            "costs": {**asdict(LABEL_COSTS), "round_trip_cost_bp": LABEL_COSTS.round_trip_cost_bp},
-            "null_label_reasons": ["masked", "missing_input", "window_end"],
-            "missing_quote_hours": {inst: [hour.isoformat() for hour in times]
-                                    for inst, times in inputs.missing_quote_hours.items()},
-            "row_count": table.num_rows, "informational_label_counts": counts,
-            "dataset_file_sha256": hashlib.sha256(parquet.read_bytes()).hexdigest(),
-        }
-        (directory / "manifest.json").write_bytes((json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode())
-        directory.rename(output)
+    with block_network():
+        inputs = load_snapshot(snapshot)
+        table = assemble_table(inputs, horizon_hours)
+        counts = {}
+        for inst in sorted(inputs.hours):
+            rows = table.filter(pa.compute.equal(table["inst_id"], inst))
+            labels = Counter(rows["label"].to_pylist())
+            statuses = Counter(rows["label_status"].to_pylist())
+            counts[inst] = {
+                "classes": {name: labels[name] for name in ("long", "short", "no_trade")},
+                "statuses": {name: statuses[name] for name in ("valid", "masked", "missing_input", "window_end")},
+            }
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=output.parent, prefix=".dataset-") as staging:
+            directory = Path(staging)
+            parquet = directory / "dataset.parquet"
+            pq.write_table(table, parquet, compression="zstd")
+            manifest = {
+                "schema_version": SCHEMA_VERSION, "source_snapshot_id": SNAPSHOT_ID,
+                "input_file_sha256": inputs.input_file_sha256,
+                "outage_list_canonical_sha256": inputs.outage_list_canonical_sha256,
+                "feature_allowlist": FEATURE_ALLOWLIST, "lookback_hours": LOOKBACK_HOURS,
+                "funding_availability": "actual settlement_time strictly before decision_utc",
+                "decision_time": "bar_open_utc + 1 hour", "horizon_hours": horizon_hours,
+                "label_end_time": "decision_utc + horizon_hours",
+                "label_rule": "Close-to-close simple return, inclusive no-trade band, funding excluded",
+                "costs": {**asdict(LABEL_COSTS), "round_trip_cost_bp": LABEL_COSTS.round_trip_cost_bp},
+                "null_label_reasons": ["masked", "missing_input", "window_end"],
+                "missing_quote_hours": {inst: [hour.isoformat() for hour in times]
+                                        for inst, times in inputs.missing_quote_hours.items()},
+                "row_count": table.num_rows, "informational_label_counts": counts,
+                "dataset_file_sha256": hashlib.sha256(parquet.read_bytes()).hexdigest(),
+            }
+            (directory / "manifest.json").write_bytes((json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode())
+            directory.rename(output)
     return output / "manifest.json"
