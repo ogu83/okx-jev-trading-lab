@@ -1,0 +1,401 @@
+"""Synthetic fixture tests for DM6.4 15-candidate net-PF selection, tie-breaks, eligibility, and CLI."""
+
+from datetime import UTC, datetime
+from decimal import Decimal
+from fractions import Fraction
+
+import pytest
+
+from okx_lab.signal_dataset.inputs import HOUR, INSTRUMENTS
+from okx_lab.strategy_evaluation.__main__ import build_parser
+from okx_lab.strategy_evaluation.engine import (
+    CandleBar,
+    DecisionRow,
+    build_development_market_data,
+)
+from okx_lab.strategy_evaluation.selection import (
+    APPROVED_PREDICTION_ARTIFACTS,
+    CANDIDATE_HORIZONS,
+    CANDIDATE_TAUS,
+    MIN_TRADES_PER_SWAP,
+    evaluate_development_grid,
+    load_development_decisions_for_horizon,
+    load_development_market_from_snapshot,
+)
+
+
+def _build_grid_fixture(
+    *,
+    hours_count: int,
+    price_step_fn,
+    probs_by_horizon,
+):
+    """Build a synthetic development market and 3-horizon decision set."""
+    start = datetime(2024, 3, 1, 0, tzinfo=UTC)
+    candles = []
+    for inst in INSTRUMENTS:
+        price = Decimal("1000")
+        candles.append(CandleBar(inst, start - HOUR, start, price))
+        for step in range(hours_count):
+            price = price_step_fn(inst, step, price)
+            candles.append(CandleBar(inst, start + step * HOUR, start + (step + 1) * HOUR, price))
+
+    phase_end = start + hours_count * HOUR
+    market = build_development_market_data(
+        candles, [], phase_start_utc=start, phase_end_utc=phase_end
+    )
+    decisions_by_horizon = {}
+    for horizon in CANDIDATE_HORIZONS:
+        per_inst = {}
+        for inst in INSTRUMENTS:
+            rows = []
+            for step in range(hours_count):
+                decision_utc = start + step * HOUR
+                fold_start = datetime(decision_utc.year, decision_utc.month, 1, tzinfo=UTC)
+                probs = probs_by_horizon(horizon, inst, step)
+                rows.append(
+                    DecisionRow(
+                        inst_id=inst,
+                        bar_open_utc=decision_utc - HOUR,
+                        decision_utc=decision_utc,
+                        fold_start_utc=fold_start,
+                        p_short=probs[0],
+                        p_no_trade=probs[1],
+                        p_long=probs[2],
+                        available=True,
+                    )
+                )
+            per_inst[inst] = tuple(rows)
+        decisions_by_horizon[horizon] = per_inst
+    fold_starts = sorted(
+        {
+            datetime((start + s * HOUR).year, (start + s * HOUR).month, 1, tzinfo=UTC)
+            for s in range(hours_count)
+        }
+    )
+    return decisions_by_horizon, market, fold_starts
+
+
+def test_15_candidate_grid_count_and_inconclusive_under_200_trades():
+    # Point 8a: 15 candidates (3 horizons x 5 taus); < 200 non-overlapping trades -> INCONCLUSIVE.
+    assert CANDIDATE_HORIZONS == (1, 4, 8)
+    assert CANDIDATE_TAUS == (0.40, 0.45, 0.50, 0.55, 0.60)
+    assert MIN_TRADES_PER_SWAP == 200
+    assert set(APPROVED_PREDICTION_ARTIFACTS) == {1, 4, 8}
+
+    decisions, market, folds = _build_grid_fixture(
+        hours_count=50,  # at most 50 trades < 200 minimum
+        price_step_fn=lambda _inst, _step, p: p + Decimal("5"),
+        probs_by_horizon=lambda _h, _inst, _s: (0.05, 0.05, 0.90),
+    )
+    result = evaluate_development_grid(
+        decisions, market, fold_starts=folds, seeds=(202612070000, 202612070001)
+    )
+    assert result["candidate_count"] == 15
+    assert result["horizon_configurations_attempted"] == 3
+    assert len(result["candidates"]) == 15
+    assert all(not c["qualifies"] for c in result["candidates"])
+    assert result["selection_status"] == "INCONCLUSIVE"
+    assert result["eligibility_status"] == "INCONCLUSIVE"
+    assert result["selected_horizon_hours"] is None
+    assert result["selected_tau"] is None
+
+
+def test_tie_break_selects_higher_tau_then_longer_horizon_with_200_trade_floor():
+    # Point 8b: Use 1,700 hours so even 8h achieves 212 >= 200 non-overlapping trades on BOTH swaps!
+    # Oscillating prices (+1% on even steps, -1% on odd steps) keep buy-and-hold near 0 bp while a
+    # directional strategy predicting the exact oscillation wins strongly.
+    def oscillating_price(_inst: str, step: int, prev: Decimal) -> Decimal:
+        # Alternate between 1000 and 1040 (+400 bp then -384.615... bp) every hour;
+        # over 8h (even length), we instead alternate every 8 hours so 1h, 4h, 8h can all see moves!
+        block = (step // 8) % 2
+        # Within each 8h block, step up by +10 per hour on even blocks, down by -10 per hour on odd blocks:
+        # Block 0 (steps 0..7): 1000 -> 1080; Block 1 (steps 8..15): 1080 -> 1000!
+        return prev + (Decimal("10") if block == 0 else Decimal("-10"))
+
+    # Make 4h and 8h emit probability 0.52 in the true direction on every 8h block start (and losses on
+    # every 5th block so PF is finite and identical!), while 1h abstains (p_no_trade=0.80).
+    # First test higher-tau tie-break within 4h ONLY (8h abstains): at tau=0.40, 0.45, 0.50,
+    # probability 0.52 fires the exact same trades => exact tie broken by highest qualifying tau = 0.50!
+    def probs_4h_only(horizon: int, _inst: str, step: int) -> tuple[float, float, float]:
+        if horizon != 4 or step % 4 != 0:
+            return (0.10, 0.80, 0.10)
+        block = (step // 8) % 2
+        win_dir = block == 0
+        # Flip every 5th trade into a loss so net_pf is finite (> 1.2)
+        if (step // 4) % 5 == 4:
+            win_dir = not win_dir
+        return (0.10, 0.38, 0.52) if win_dir else (0.52, 0.38, 0.10)
+
+    decisions, market, folds = _build_grid_fixture(
+        hours_count=1700,
+        price_step_fn=oscillating_price,
+        probs_by_horizon=probs_4h_only,
+    )
+    res_tau_tie = evaluate_development_grid(decisions, market, fold_starts=folds)
+    assert res_tau_tie["selection_status"] == "SELECTED"
+    assert res_tau_tie["selected_horizon_hours"] == 4
+    assert res_tau_tie["selected_tau"] == 0.50
+    assert res_tau_tie["eligibility_status"] == "ELIGIBLE"
+
+    # Now construct an EXACT rational unweighted-mean PF tie between (H=4, tau=0.50) and (H=8, tau=0.50):
+    # Over 200 cycles of 16h (3,200 hours):
+    # - Entry at 16*k uses bar (16*k - 1), whose close is 1000.
+    # - 4h exit at (16*k + 4) uses bar (16*k + 3), whose close is 1030 (+300 bp).
+    # - 8h exit at (16*k + 8) uses bar (16*k + 7), whose close is ALSO 1030 (+300 bp).
+    # - Bars (16*k + 12)..(16*k + 15) reset close back to 1000 before the next entry at 16*(k + 1).
+    start = datetime(2024, 3, 1, 0, tzinfo=UTC)
+    total_hours = 3200
+    candles = []
+    for inst in INSTRUMENTS:
+        candles.append(CandleBar(inst, start - HOUR, start, Decimal("1000")))
+        for step in range(total_hours):
+            p = Decimal("1030") if (step % 16) < 12 else Decimal("1000")
+            candles.append(CandleBar(inst, start + step * HOUR, start + (step + 1) * HOUR, p))
+
+    tie_market = build_development_market_data(
+        candles, [], phase_start_utc=start, phase_end_utc=start + total_hours * HOUR
+    )
+    tie_decisions = {}
+    for horizon in CANDIDATE_HORIZONS:
+        per_inst = {}
+        for inst in INSTRUMENTS:
+            rows = []
+            for step in range(total_hours):
+                dt = start + step * HOUR
+                fold = datetime(dt.year, dt.month, 1, tzinfo=UTC)
+                if horizon in (4, 8) and step % 16 == 0 and (step // 16) < 200:
+                    # 160 wins (+300 - 14 = +286 bp), 40 losses (-300 - 14 = -314 bp) -> exact PF tie!
+                    is_win = (step // 16) % 5 != 4
+                    probs = (0.10, 0.38, 0.52) if is_win else (0.52, 0.38, 0.10)
+                else:
+                    probs = (0.10, 0.80, 0.10)
+                rows.append(DecisionRow(inst, dt - HOUR, dt, fold, *probs, True))
+            per_inst[inst] = tuple(rows)
+        tie_decisions[horizon] = per_inst
+
+    tie_folds = sorted(
+        {datetime((start + s * HOUR).year, (start + s * HOUR).month, 1, tzinfo=UTC) for s in range(total_hours)}
+    )
+    res_h_tie = evaluate_development_grid(
+        tie_decisions, tie_market, fold_starts=tie_folds, seeds=(202612070000, 202612070001)
+    )
+    c_4h = next(c for c in res_h_tie["candidates"] if (c["horizon_hours"], c["tau"]) == (4, 0.50))
+    c_8h = next(c for c in res_h_tie["candidates"] if (c["horizon_hours"], c["tau"]) == (8, 0.50))
+    assert c_4h["unweighted_mean_swap_net_pf"] == c_8h["unweighted_mean_swap_net_pf"]
+    assert res_h_tie["selection_status"] == "SELECTED"
+    assert res_h_tie["selected_tau"] == 0.50
+    assert res_h_tie["selected_horizon_hours"] == 8  # Tie at tau=0.50 broken by longer H (8h > 4h)!
+
+
+def test_eligibility_records_dm6_round_fail_when_any_gate_fails_on_either_swap():
+    # Point 8c: Qualifying candidate (>= 200 trades/swap) that wins on BTC (PF > 1.2)
+    # but has PF < 1.2 on ETH must record selection_status == "SELECTED" and eligibility_status == "DM6_ROUND_FAIL".
+    def flat_or_step(_inst: str, step: int, _prev: Decimal) -> Decimal:
+        return Decimal("1030") if step % 2 == 0 else Decimal("1000")
+
+    def asymmetric_probs(horizon: int, inst: str, step: int) -> tuple[float, float, float]:
+        if horizon != 1 or step >= 220:
+            return (0.10, 0.80, 0.10)
+        up_next = step % 2 == 0
+        if inst == "BTC-USDT-SWAP":
+            want_long = up_next  # 100% wins on BTC
+        else:
+            # 50% wins on ETH -> PF ~ 286 / 314 < 1.0 < 1.2 -> fails ETH PF gate!
+            want_long = up_next if (step % 2 == 0 and (step // 2) % 2 == 0) or (step % 2 == 1 and (step // 2) % 2 == 1) else not up_next
+        return (0.10, 0.35, 0.55) if want_long else (0.55, 0.35, 0.10)
+
+    decisions, market, folds = _build_grid_fixture(
+        hours_count=230,
+        price_step_fn=flat_or_step,
+        probs_by_horizon=asymmetric_probs,
+    )
+    result = evaluate_development_grid(decisions, market, fold_starts=folds)
+    assert result["selection_status"] == "SELECTED"
+    assert result["selected_horizon_hours"] == 1
+    assert result["selected_tau"] == 0.55
+    assert result["eligibility_status"] == "DM6_ROUND_FAIL"
+
+
+def test_cli_exposes_evaluate_development_only_and_no_score_holdout():
+    parser = build_parser()
+    parsed = parser.parse_args([
+        "evaluate-development",
+        "--snapshot", "data/okx/snapshots/stage-0-first",
+        "--output", "runs/stage-1/strategy-evaluation-dm6-development.json",
+    ])
+    assert parsed.command == "evaluate-development"
+    with pytest.raises(SystemExit):
+        parser.parse_args(["score-holdout"])
+
+
+def test_loaders_reject_holdout_paths_and_slice_synthetic_snapshot_at_wall(tmp_path):
+    import hashlib
+    import json
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from okx_lab.direction_model.run import DEV_SCHEMA, HOLDOUT_SCHEMA
+    from okx_lab.market_data.snapshot import (
+        CANDLES_PARQUET_SCHEMA,
+        FUNDING_PARQUET_SCHEMA,
+        canonical_json_sha256,
+    )
+    from okx_lab.signal_dataset.dataset import SCHEMA as DATASET_SCHEMA
+    from okx_lab.signal_dataset.features import FEATURE_ALLOWLIST
+    from okx_lab.strategy_evaluation.engine import DEV_PHASE_END, DEV_PHASE_START
+
+    # 1) Direct holdout path or .parquet file is refused immediately
+    with pytest.raises(ValueError, match="refuses"):
+        load_development_decisions_for_horizon(
+            tmp_path / "ds", tmp_path / "holdout.parquet", horizon_hours=1, verify_pinned_hashes=False
+        )
+    with pytest.raises(ValueError, match="refuses"):
+        load_development_decisions_for_horizon(
+            tmp_path / "ds", tmp_path / "holdout-dir", horizon_hours=1, verify_pinned_hashes=False
+        )
+
+    # 2) Build a synthetic Stage 0 snapshot containing BOTH pre-wall and holdout candles/funding
+    snap = tmp_path / "stage-0-first"
+    (snap / "series").mkdir(parents=True)
+    (snap / "evidence").mkdir(parents=True)
+
+    candle_rows = []
+    funding_rows = []
+    for inst in INSTRUMENTS:
+        for stamp in (DEV_PHASE_START - HOUR, DEV_PHASE_END - HOUR, DEV_PHASE_END, DEV_PHASE_END + HOUR):
+            candle_rows.append({
+                "inst_id": inst,
+                "open_time": stamp,
+                "close_time": stamp + HOUR,
+                "open": Decimal("1000"),
+                "high": Decimal("1010"),
+                "low": Decimal("990"),
+                "close": Decimal("1005") if stamp < DEV_PHASE_END else Decimal("99999"),
+                "volume_contracts": Decimal("10"),
+                "is_masked": False,
+                "overlap_verified": True,
+                "primary_origin": "rest",
+                "source_refs": ["fixture"],
+                "schema_version": 1,
+            })
+        for f_stamp, rate in (
+            (DEV_PHASE_END - HOUR, Decimal("0.0001")),
+            (DEV_PHASE_END, Decimal("0.0002")),
+            (DEV_PHASE_END + 8 * HOUR, Decimal("0.9999")),  # holdout funding -> must be sliced out!
+        ):
+            funding_rows.append({
+                "inst_id": inst,
+                "scheduled_time": f_stamp,
+                "settlement_time": f_stamp,
+                "realized_rate": rate,
+                "overlap_verified": True,
+                "primary_origin": "rest",
+                "schedule_exception_source": None,
+                "source_refs": ["fixture"],
+                "schema_version": 1,
+            })
+
+    candles_path = snap / "series" / "candles.parquet"
+    pq.write_table(pa.Table.from_pylist(candle_rows, schema=CANDLES_PARQUET_SCHEMA), candles_path)
+    funding_path = snap / "series" / "funding.parquet"
+    pq.write_table(pa.Table.from_pylist(funding_rows, schema=FUNDING_PARQUET_SCHEMA), funding_path)
+
+    outages_doc = {"outages": [], "schema_version": 1}
+    outages_bytes = json.dumps(outages_doc).encode()
+    outages_path = snap / "evidence" / "outages.json"
+    outages_path.write_bytes(outages_bytes)
+    outages_canon = canonical_json_sha256(outages_doc)
+
+    mask_doc = {
+        "masked_hours_utc": {inst: [] for inst in INSTRUMENTS},
+        "outage_list_canonical_sha256": outages_canon,
+        "outages_file_sha256": hashlib.sha256(outages_bytes).hexdigest(),
+    }
+    mask_bytes = json.dumps(mask_doc).encode()
+    mask_path = snap / "evidence" / "hourly_mask.json"
+    mask_path.write_bytes(mask_bytes)
+
+    snap_manifest = {
+        "snapshot_id": "stage-0-first",
+        "digests": {"outage_list_canonical_sha256": outages_canon},
+        "series": {
+            "candles": {"path": "series/candles.parquet", "file_sha256": hashlib.sha256(candles_path.read_bytes()).hexdigest()},
+            "funding": {"path": "series/funding.parquet", "file_sha256": hashlib.sha256(funding_path.read_bytes()).hexdigest()},
+        },
+        "evidence": {
+            "hourly_mask": {"path": "evidence/hourly_mask.json", "file_sha256": hashlib.sha256(mask_bytes).hexdigest()},
+            "outages": {"path": "evidence/outages.json", "file_sha256": hashlib.sha256(outages_bytes).hexdigest()},
+        },
+    }
+    (snap / "manifest.json").write_bytes(json.dumps(snap_manifest).encode())
+
+    market, _ = load_development_market_from_snapshot(snap, verify_pinned_manifest=False)
+    for inst in INSTRUMENTS:
+        assert [b.open_time for b in market.candles_for(inst)] == [DEV_PHASE_START - HOUR, DEV_PHASE_END - HOUR]
+        assert [e.settlement_time for e in market.funding_for(inst)] == [DEV_PHASE_END - HOUR, DEV_PHASE_END]
+
+    # 3) Verify load_development_decisions_for_horizon never reads label/forward_return and rejects holdout timestamps
+    ds_dir = tmp_path / "ds-4h"
+    ds_dir.mkdir()
+    ds_rows = [
+        {
+            **dict.fromkeys(FEATURE_ALLOWLIST, 0.1),
+            "inst_id": inst,
+            "bar_open_utc": DEV_PHASE_START - HOUR,
+            "decision_utc": DEV_PHASE_START,
+            "label_end_utc": DEV_PHASE_START + 4 * HOUR,
+            "label_status": "valid",
+            "label": "short",
+            "forward_return": -0.99,
+        }
+        for inst in INSTRUMENTS
+    ]
+    ds_pq = ds_dir / "dataset.parquet"
+    pq.write_table(pa.Table.from_pylist(ds_rows, schema=DATASET_SCHEMA), ds_pq)
+    ds_sha = hashlib.sha256(ds_pq.read_bytes()).hexdigest()
+    (ds_dir / "manifest.json").write_bytes(
+        json.dumps({"horizon_hours": 4, "dataset_file_sha256": ds_sha}).encode()
+    )
+
+    pred_dir = tmp_path / "pred-4h"
+    pred_dir.mkdir()
+    dev_pred_rows = [
+        {
+            "inst_id": inst,
+            "bar_open_utc": DEV_PHASE_START - HOUR,
+            "decision_utc": DEV_PHASE_START,
+            "label_end_utc": DEV_PHASE_START + 4 * HOUR,
+            "fold_start_utc": DEV_PHASE_START,
+            "p_short": 0.1,
+            "p_no_trade": 0.2,
+            "p_long": 0.7,
+            "decision": "long",
+            "abstention_reason": None,
+            "label": "short",
+            "label_status": "valid",
+            "forward_return": -0.99,
+        }
+        for inst in INSTRUMENTS
+    ]
+    dev_pq = pred_dir / "development.parquet"
+    ho_pq = pred_dir / "holdout.parquet"
+    pq.write_table(pa.Table.from_pylist(dev_pred_rows, schema=DEV_SCHEMA), dev_pq)
+    pq.write_table(pa.Table.from_pylist([], schema=HOLDOUT_SCHEMA), ho_pq)
+    dev_sha = hashlib.sha256(dev_pq.read_bytes()).hexdigest()
+    ho_sha = hashlib.sha256(ho_pq.read_bytes()).hexdigest()
+    (pred_dir / "manifest.json").write_bytes(
+        json.dumps({
+            "horizon_hours": 4,
+            "prediction_files": {
+                "development": {"file_sha256": dev_sha},
+                "holdout": {"file_sha256": ho_sha},
+            },
+        }).encode()
+    )
+    loaded_rows, _ = load_development_decisions_for_horizon(
+        ds_dir, pred_dir, horizon_hours=4, verify_pinned_hashes=False
+    )
+    for inst in INSTRUMENTS:
+        assert len(loaded_rows[inst]) == 1
+        assert not hasattr(loaded_rows[inst][0], "label")
+        assert not hasattr(loaded_rows[inst][0], "forward_return")
