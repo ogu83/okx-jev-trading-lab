@@ -4,8 +4,8 @@
      Update it after every significant step so the state survives compaction.
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
-## Current task (2026-12-05)
-**Stage 0 PASS.** Tasks 9, 10 and 11 are complete. Snapshot `stage-0-first` is ready for Stage 0 review.
+## Current task (2026-12-07)
+**DM6.5 development review complete (`DM6_ROUND_FAIL`, Round 2 of 3 used).** Holdout remains unscored; awaiting Oguz's decision on Round 3 vs Stage 1 FAIL.
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -114,9 +114,32 @@ Diagnostics above are informational classification metrics only (`18` developmen
 - **Metrics, benchmarks and 15-candidate selector (`metrics.py`, `benchmarks.py`, `selection.py`, `__main__.py`):** implements identical hourly mark-to-market `max_drawdown_bp` and `risk_adjusted_return = total_net_bp / max_drawdown_bp` for both the model and funded long buy-and-hold (retaining `closed_trade_max_drawdown_bp`, raw `total_net_bp` and labeled `maker_sensitivity` as secondary/informational diagnostics), deterministic 1,000-seed coin flip (`202612070000..202612070999`, per-`(seed, inst_id)` SHA-256 RNG streams, strict `>= 951 / 1,000` exceedance), 15-candidate `(H, tau)` exact-`Fraction` unweighted-mean `net_pf` selection (`>= 200` trades/swap floor, tie-break higher `tau` then longer `H`, `ELIGIBLE` vs `DM6_ROUND_FAIL` vs `INCONCLUSIVE`), and the development-only CLI `evaluate-development`.
 - **Verification:** all 15 protected artifact trees matched before and after `DM6.3` + `DM6.4`. Suite passed `134 passed, 3 skipped` by default and `137 passed, 0 skipped` with `OKX_DATASET_CHECKPOINT=1`.
 
+## DM6.5 development strategy-evaluation review (Round 2 of 3, 2026-12-07)
+
+`DM6.3` and `DM6.4` were approved with pre-run additions (`agent_prompt_3.md`, `agent_prompt_3_addendum.md`): added the exact `2025-09-01T00:00:00Z` wall-boundary settlement test (`7f7442d`), combined coin-flip distribution reporting (`b6c06b7`), real-data preflight checks and atomic directory export (`a7b6b22`), and common-denominator scaled-integer acceleration with 2,000-trade exact equivalence proofs and stderr progress logging (`c25d54f`).
+
+Ran network-blocked `python -m okx_lab.strategy_evaluation evaluate-development` against `data/okx/snapshots/stage-0-first` (`code_revision = c25d54f1fa8ad195e670e957dee4b98b5991c984`, `strategy_evaluation_spec_commit = bc57ca0804dbd4d87b4f0105a864b01227e46aaa`) to `runs/stage-1/strategy-evaluation-dev/development_evaluation.json` (`2026-12-07T16:53:52.579Z` to `2026-12-07T17:08:53.335Z`, `897.6s` internal elapsed) and offline replay to `runs/stage-1/strategy-evaluation-dev-replay/development_evaluation.json` (`2026-12-07T16:53:52.579Z` to `2026-12-07T17:08:56.620Z`, `900.9s` internal elapsed). Primary and replay JSON files (`361,280` bytes) matched byte-for-byte with SHA-256 **`bdadf674d322baeb5fce599a92a2ad1c413b0e183b62a0b37678accc2043d449`**.
+
+- **Preflight (`passed = true`):** `decision_reproduction` reproduced `26,352 / 26,352` development decisions (`0` mismatches) at `tau = 0.45` across `1h`, `4h` and `8h`; `market_slice_facts` confirmed `0` masked hours and `1,647` funding settlements per swap in `(2024-03-01T00:00:00Z, 2025-09-01T00:00:00Z]` (including `2025-09-01T00:00:00Z`, with zero post-wall candles or funding loaded); `price_invariant` verified `|gross_price_bp - 10_000 * s * forward_return| <= 1e-9 bp` across all `40,761` executed non-halt trades (`18,120` on `1h`, `13,462` on `4h`, `9,179` on `8h`, `0` mismatches).
+- **Cost assumptions (applied to every model, buy-and-hold and coin-flip figure below unless labeled maker sensitivity):** `5 bp` taker fee/fill + `2 bp` adverse slippage/fill (`14 bp` round trip), actual realized funding in `(entry_utc, actual_exit_utc]`, `1x` fixed unit notional per trade.
+- **Funded long buy-and-hold (`[2024-03-01T00:00:00Z, 2025-09-01T00:00:00Z]`, `1,647` settlements/swap):**
+  - `BTC-USDT-SWAP`: price `+7,686.45 bp`, funding `-1,271.81 bp`, cost `14.00 bp`, net `+6,400.64 bp`, hourly MTM max drawdown `5,570.75 bp`, `risk_adjusted_return = 1.148974`.
+  - `ETH-USDT-SWAP`: price `+3,135.49 bp`, funding `-1,326.59 bp`, cost `14.00 bp`, net `+1,794.90 bp`, hourly MTM max drawdown `8,887.44 bp`, `risk_adjusted_return = 0.201959`.
+  - Combined: net `+8,195.55 bp` (equal-weight swap mean `+4,097.77 bp`), hourly MTM max drawdown `13,441.09 bp`, `risk_adjusted_return = 0.609738`.
+- **15-candidate selection and Round 2 of 3 verdict (`DM6_ROUND_FAIL`):**
+  - `10` of `15` candidates met the `>= 200` non-overlapping development trades per swap floor (`tau in {0.40, 0.45, 0.50}` for `1h` and `4h`; `tau in {0.40, 0.45, 0.50, 0.55}` for `8h`). Every qualifying candidate had `net_pf < 1.0` and `total_net_bp < 0` on both swaps under `14 bp` taker execution plus funding.
+  - Selected candidate (`selection_status = SELECTED`): **`(H*, tau*) = (8h, 0.55)`** with `unweighted_mean_swap_net_pf = 0.951258`:
+    - `BTC-USDT-SWAP`: `292` trades, `net_pf = 0.972852`, `total_net_bp = -514.50 bp`, `mean_net_bp = -1.7620 bp`, hourly MTM `max_drawdown_bp = 3,768.79 bp` (closed-trade `3,670.05 bp`), `risk_adjusted_return = -0.136516`, `positive_fold_share = 0.3889` (`7/18`), coin-flip percentile `87.6%` (`876/1,000`).
+    - `ETH-USDT-SWAP`: `375` trades, `net_pf = 0.929664`, `total_net_bp = -2,356.78 bp`, `mean_net_bp = -6.2848 bp`, hourly MTM `max_drawdown_bp = 6,856.06 bp` (closed-trade `6,718.26 bp`), `risk_adjusted_return = -0.343752`, `positive_fold_share = 0.4444` (`8/18`), coin-flip percentile `73.7%` (`737/1,000`).
+    - Combined (`667` trades): `net_pf = 0.945267`, `total_net_bp = -2,871.28 bp`, hourly MTM `max_drawdown_bp = 9,947.17 bp` (closed-trade `9,790.54 bp`), `risk_adjusted_return = -0.288653`, combined coin-flip percentile `87.3%` (`873/1,000`).
+  - Per-swap eligibility gates on `(8h, 0.55)`: BTC failed all three (`net_pf_above_1_2 = false`, `beats_buy_and_hold_risk_adjusted = false`, `exceeds_coin_flip_p95 = false`); ETH failed all three (`net_pf_above_1_2 = false`, `beats_buy_and_hold_risk_adjusted = false`, `exceeds_coin_flip_p95 = false`).
+  - Verdict: **`eligibility_status = DM6_ROUND_FAIL`**. Development round budget used: **2 of 3** (`1` round remaining). Holdout remains **UNSCORED**, `(8h, 0.55)` is **NOT** frozen for holdout, and no `score-holdout` command exists or has run.
+  - Informational maker sensitivity (`2 bp` maker fee + `2 bp` slippage = `8 bp` round trip; unvalidated without historical L2 order-book depth, excluded from selection and all gates) on `(8h, 0.55)`: BTC `net_pf = 1.068344` (`+1,237.50 bp`), ETH `net_pf = 0.996707` (`-106.78 bp`), combined `net_pf = 1.022375` (`+1,130.72 bp`).
+- **Integrity:** all 15 protected artifact directory/file trees matched their pre-run SHA-256 digests exactly. Suite passed `142 passed, 3 skipped` by default and `145 passed, 0 skipped` with `OKX_DATASET_CHECKPOINT=1`.
+
 ## Next step
 
-Await review of the `DM6.3` and `DM6.4` synthetic implementation checkpoint before running `DM6.5` on the real development predictions. Holdout scoring has not run.
+STOP for Oguz's review of the DM6.5 Round 2 result (`DM6_ROUND_FAIL`; 2 of 3 development rounds used). Do not build or run `score-holdout` and do not draft a Round 3 spec amendment unless Oguz directs it.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features

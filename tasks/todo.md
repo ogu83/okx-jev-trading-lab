@@ -224,8 +224,8 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 ### DM6.5. Run DM6 development evaluation and stop for Round 2 review
 
-- [ ] Verify a clean working tree and all pinned SHA-256 digests for `stage-0-first` and the `1h`, `4h` and `8h` development prediction artifacts. Run `evaluate-development` across all `15` `(H, tau)` candidates (`3` horizon configurations) on `[2024-03-01T00:00:00Z, 2025-09-01T00:00:00Z)` only, writing `runs/stage-1/strategy-evaluation-dm6-development.json` and verifying byte-identical offline replay.
-- [ ] Confirm zero holdout files or post-`2025-09-01T00:00:00Z` prices/funding were accessed, record the Round 2 of 3 development summary and verdict (`ELIGIBLE`, `DM6_ROUND_FAIL`, or `INCONCLUSIVE`) in `task_state.md`, and **STOP** for Oguz's development review.
+- [x] Verify a clean working tree and all pinned SHA-256 digests for `stage-0-first` and the `1h`, `4h` and `8h` development prediction artifacts. Run `evaluate-development` across all `15` `(H, tau)` candidates (`3` horizon configurations) on `[2024-03-01T00:00:00Z, 2025-09-01T00:00:00Z)` only, writing `runs/stage-1/strategy-evaluation-dm6-development.json` and verifying byte-identical offline replay.
+- [x] Confirm zero holdout files or post-`2025-09-01T00:00:00Z` prices/funding were accessed, record the Round 2 of 3 development summary and verdict (`ELIGIBLE`, `DM6_ROUND_FAIL`, or `INCONCLUSIVE`) in `task_state.md`, and **STOP** for Oguz's development review.
 - **Depends on** approved DM6.2 and DM6.4 checkpoints. **Verify** with `& $stagePython -m pytest -q` and the development evaluation CLI plus replay check.
 
 **DM6 development checkpoint (Round 2 of 3).** Review per-swap and combined PnL metrics, cost assumptions, fold stability, buy-and-hold and 1,000-seed coin-flip comparisons, selected `(H*, tau*)`, and holdout-eligibility status. Do not build or run `score-holdout` unless `eligibility_status == "ELIGIBLE"` and Oguz explicitly approves both the DM6 development review and `SPEC-strategy-evaluation.md`.
