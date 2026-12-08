@@ -4,8 +4,8 @@
      Update it after every significant step so the state survives compaction.
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
-## Current task (2026-12-07)
-**DM7.1 Schema Version 2 multi-horizon dataset checkpoint complete.** Primary and replay v2 builds (`1h`, `4h`, `8h`) verified byte-identical and value-identical to v1 on all 12 V1 features and labels; awaiting DM7.1 checkpoint review before DM7.2.
+## Current task (2026-12-08)
+**DM7.1 checkpoint APPROVED (`2026-12-08`); implementing `DM7.2`.** Pinned Schema Version 2 dataset digests recorded; implementing tests-first `DM7.2` (Schema Version 2 direction-model registry and `1h`, `4h`, `8h` Round 3 runs with anti-snooping diagnostics suppression).
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -153,10 +153,11 @@ Implemented `DM7.1` (`d15b851`) in `src/okx_lab/signal_dataset/` and `tests/sign
 - **`8h` v2 primary == replay (`runs/stage-1/signal-dataset-v2-8h{,-replay}`):** `manifest.json` SHA-256 `1158eed63d79882ace2bbe6d57188ca82ff6d0db093e6a8bb2de93bdcfe9fe4c`, `dataset.parquet` SHA-256 `4af862520b3c0e3e924c226f677a013c9ba740f6ae52c5ca7792c9007be03505`.
 - **Parity and null checks:** for every horizon `H in {1h, 4h, 8h}`, projecting `dataset.parquet` onto the 19 V1 columns (`inst_id`, `bar_open_utc`, `decision_utc`, the 12 V1 features, `label_end_utc`, `label_status`, `label`, `forward_return`) equals the frozen V1/DM6 dataset identically (`41,766 / 12 / 0 / 1` for `1h`, `41,760 / 15 / 0 / 4` for `4h`, `41,752 / 19 / 0 / 8` for `8h`). Training-pool (`< 2024-03-01`) start, masked-halt (`11` rows) and unmasked post-halt warm-up null counts matched the predicted table to the exact row across all 11 new features on both swaps (`27, 171, 19, 171, 155, 347, 345, 347, 347, 19, 59`). In the development window (`[2024-03-01, 2025-09-01)`, `13,176` rows/swap), 10 of 11 new features have `0` nulls, while `funding_rate_zscore_21` has `88` nulls (`11 x 8h` settlement windows) on BTC and `216` nulls (`27 x 8h` settlement windows) on ETH where 21 consecutive OKX funding settlements clamped to the exact `+0.0001` (`+1 bp`) baseline deadband rate (`pstdev == 0 -> null`, handled natively by CatBoost `nan_mode = Min`). Recomputed features at 205 truncated-input cutoffs (`200` random + `5` Dec 18 halt/delayed-settlement cutoffs) matched all 23 exported columns identically.
 - **Integrity:** all 17 protected artifact directory/file trees matched their pre-run SHA-256 digests. Suite passed `153 passed, 4 skipped` by default and `157 passed, 0 skipped` with `OKX_DATASET_CHECKPOINT=1`.
+- **DM7.1 checkpoint approved (2026-12-08, `agent_prompt_6.md`):** independent float recomputation verified all 11 new features within `2.2e-10` relative error and confirmed null patterns (including exact `Decimal` zero-`pstdev` nulls) across every pre-`2025-09-01` row on both swaps. Pinned Schema Version 2 dataset SHA-256 pairs (`manifest.json` / `dataset.parquet`): `1h` `4d55edb43633ff2bdb9a60926100b85b90952541ad3d20b7f897b95f926ee5c8` / `b4fc0cfea52d34fc7c5e345061bdfcd556b3d35c28d8ef4084137cfd928e6716`; `4h` `e8d0de5796630c428478612561ca7148a9b30f4de85f71f8c251ff50c712e4bc` / `53200245c44ff9e14e0dbd8da9bb3bb9b14635f03fde20265b58455dc3edd39a`; `8h` `1158eed63d79882ace2bbe6d57188ca82ff6d0db093e6a8bb2de93bdcfe9fe4c` / `4af862520b3c0e3e924c226f677a013c9ba740f6ae52c5ca7792c9007be03505`.
 
 ## Next step
 
-STOP at the `DM7.1` checkpoint and await review and pinning approval of the `1h`, `4h` and `8h` Schema Version 2 dataset digests before implementing `DM7.2`. Holdout outcomes remain untouched.
+Implement `DM7.2` (tests in a separate commit first, then implementation, then `preflight` and network-blocked primary + offline replay runs for `runs/stage-1/direction-model-v2-{1h,4h,8h}`, without computing or reporting feature importances or development classification metrics) and STOP at the `DM7.2` checkpoint.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
