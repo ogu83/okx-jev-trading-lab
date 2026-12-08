@@ -16,7 +16,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from okx_lab.direction_model.decisions import INFORMATIONAL_GRID, PROVISIONAL_TAU, decide
-from okx_lab.direction_model.inputs import APPROVED_DATASETS
+from okx_lab.direction_model.inputs import APPROVED_DATASETS, APPROVED_DATASETS_V2
 from okx_lab.direction_model.splits import make_folds
 from okx_lab.market_data.snapshot import canonical_json_sha256
 from okx_lab.signal_dataset.inputs import HOUR, INSTRUMENTS, SNAPSHOT_ID
@@ -32,6 +32,7 @@ from .engine import (
     BP_SCALE,
     DEV_PHASE_END,
     DEV_PHASE_START,
+    ROUND_TRIP_COST_BP,
     CandleBar,
     DecisionRow,
     ExecutedTrade,
@@ -41,8 +42,11 @@ from .engine import (
     simulate_candidate,
 )
 from .metrics import (
+    COST_ASSUMPTIONS,
     beats_buy_and_hold_risk_adjusted,
     compute_maker_sensitivity,
+    compute_profit_factor,
+    exact_sum,
     summarize_combined_simulation,
     summarize_swap_simulation,
 )
@@ -60,6 +64,11 @@ MIN_TRADES_PER_SWAP = 200
 PF_GATE_THRESHOLD = Fraction(6, 5)
 DEVELOPMENT_ROUND = 2
 MAX_DEVELOPMENT_ROUNDS = 3
+SUPPORTED_DEVELOPMENT_ROUNDS: tuple[int, ...] = (2, 3)
+STAGE1_TERMINAL_FAIL_VERDICT = "Stage 1 FAIL (development budget 3/3 exhausted)"
+STAGE1_ELIGIBLE_AWAITING_HOLDOUT_VERDICT = (
+    "PENDING_OGUZ_HOLDOUT_DECISION (development Round 3/3 ELIGIBLE; holdout unscored)"
+)
 
 APPROVED_STAGE0_MANIFEST_SHA256 = "e37e6bab28d27b56200998c5723dc885a917413dc7a759889bc85b2b0e438909"
 APPROVED_PREDICTION_ARTIFACTS = MappingProxyType({
@@ -81,6 +90,40 @@ APPROVED_PREDICTION_ARTIFACTS = MappingProxyType({
         "development_parquet_sha256": "699d54d9dcc613488fff28d83df04dcd47c7d978e1bdaa3f32f7442b85d58366",
         "holdout_parquet_sha256": "cb93ac02a7bc8ae13435a3371c3352e8114fbae7b601102eb1b447f5563cbe5b",
     }),
+})
+
+APPROVED_PREDICTION_ARTIFACTS_V2 = MappingProxyType({
+    1: MappingProxyType({
+        "relative_dir": "runs/stage-1/direction-model-v2-1h",
+        "manifest_sha256": "74280c9b8dcdcf227cfa226bc6eca78245dabe5af269134caac3eb829df94fb0",
+        "development_parquet_sha256": "fc3adc047e62b4710ac500e2b9c31b288a91a44cddda464db81682922b55459c",
+        "holdout_parquet_sha256": "27f0725f1d2174ace29846f1b0fa17ce32da4b68f4ae1406df82bf172294b543",
+    }),
+    4: MappingProxyType({
+        "relative_dir": "runs/stage-1/direction-model-v2-4h",
+        "manifest_sha256": "dd6e5527763c882016187c953ba555c82eba6ca0a5fa7016e287867c95a0ce80",
+        "development_parquet_sha256": "2b2ffc2a82bc72479dc1b6de84b62160cd98f2965aaca05b6bd546bd48497d98",
+        "holdout_parquet_sha256": "dae60637cda125e063b32fbd554f0a68e2ce8009bc7a4077b794961e665e2966",
+    }),
+    8: MappingProxyType({
+        "relative_dir": "runs/stage-1/direction-model-v2-8h",
+        "manifest_sha256": "8697f42567ac0890b9c5a76e87081faf776b35da13d0aad2ab58144ec4eb7935",
+        "development_parquet_sha256": "3b91632053147eaf1a0dd1bc430295d0adf215e66fac67b33c3f965b6c832294",
+        "holdout_parquet_sha256": "af23b5b2f6dfce6d62f63a039478cd360a69bde5f3791cdf2f79c3e1731ca45c",
+    }),
+})
+
+DATASETS_BY_ROUND = MappingProxyType({
+    2: APPROVED_DATASETS,
+    3: APPROVED_DATASETS_V2,
+})
+PREDICTIONS_BY_ROUND = MappingProxyType({
+    2: APPROVED_PREDICTION_ARTIFACTS,
+    3: APPROVED_PREDICTION_ARTIFACTS_V2,
+})
+EXPECTED_DATASET_SCHEMA_BY_ROUND = MappingProxyType({
+    2: 1,
+    3: 2,
 })
 
 
@@ -175,19 +218,27 @@ def load_development_market_from_snapshot(
     return market, digests
 
 
+def _validate_development_round(development_round: int) -> None:
+    if type(development_round) is not int or development_round not in SUPPORTED_DEVELOPMENT_ROUNDS:
+        raise ValueError(f"Supported development evaluation rounds are {SUPPORTED_DEVELOPMENT_ROUNDS}")
+
+
 def load_development_decisions_for_horizon(
     dataset_dir: Path,
     prediction_dir: Path,
     *,
     horizon_hours: int,
+    development_round: int = DEVELOPMENT_ROUND,
     verify_pinned_hashes: bool = True,
 ) -> tuple[dict[str, tuple[DecisionRow, ...]], dict]:
     """Load development probabilities and point-in-time candle availability without reading any labels."""
+    _validate_development_round(development_round)
     if horizon_hours not in CANDIDATE_HORIZONS:
         raise ValueError(f"Unsupported candidate horizon: {horizon_hours}")
     if prediction_dir.suffix == ".parquet" or "holdout" in prediction_dir.name.lower():
         raise ValueError("Strategy development loader refuses direct Parquet or holdout paths")
 
+    expected_schema_version = EXPECTED_DATASET_SCHEMA_BY_ROUND[development_round]
     ds_manifest_bytes = (dataset_dir / "manifest.json").read_bytes()
     ds_manifest_sha = _sha256_bytes(ds_manifest_bytes)
     ds_manifest = json.loads(ds_manifest_bytes)
@@ -195,11 +246,20 @@ def load_development_decisions_for_horizon(
     ds_parquet_sha = _sha256_bytes(ds_parquet_bytes)
 
     if verify_pinned_hashes:
-        pinned_ds = APPROVED_DATASETS[horizon_hours]
-        if ds_manifest_sha != pinned_ds["manifest_sha256"] or ds_parquet_sha != pinned_ds["parquet_sha256"]:
-            raise ValueError(f"Pinned {horizon_hours}h signal-dataset SHA-256 mismatch")
-    elif ds_manifest.get("dataset_file_sha256") != ds_parquet_sha:
-        raise ValueError(f"Dataset Parquet SHA-256 mismatch for {horizon_hours}h")
+        pinned_ds = DATASETS_BY_ROUND[development_round][horizon_hours]
+        if (
+            ds_manifest_sha != pinned_ds["manifest_sha256"]
+            or ds_parquet_sha != pinned_ds["parquet_sha256"]
+            or ds_manifest.get("schema_version") != expected_schema_version
+        ):
+            raise ValueError(
+                f"Pinned Round {development_round} {horizon_hours}h signal-dataset SHA-256 mismatch"
+            )
+    else:
+        if ds_manifest.get("dataset_file_sha256") != ds_parquet_sha:
+            raise ValueError(f"Dataset Parquet SHA-256 mismatch for {horizon_hours}h")
+        if development_round == 3 and ds_manifest.get("schema_version") != 2:
+            raise ValueError("Round 3 requires Schema Version 2 signal dataset")
 
     if ds_manifest.get("horizon_hours") != horizon_hours:
         raise ValueError(f"Dataset horizon mismatch: expected {horizon_hours}")
@@ -221,22 +281,31 @@ def load_development_decisions_for_horizon(
     pred_manifest = json.loads(pred_manifest_bytes)
     dev_parquet_bytes = (prediction_dir / "development.parquet").read_bytes()
     dev_parquet_sha = _sha256_bytes(dev_parquet_bytes)
-    # Verify holdout.parquet digest at raw byte level ONLY; never decode holdout rows.
-    holdout_parquet_sha = _sha256_bytes((prediction_dir / "holdout.parquet").read_bytes())
+    # Never open holdout.parquet during evaluate-development; validate its pinned digest from manifest.json.
+    holdout_parquet_sha = (
+        pred_manifest.get("prediction_files", {}).get("holdout", {}).get("file_sha256")
+    )
+    if not isinstance(holdout_parquet_sha, str) or not holdout_parquet_sha:
+        raise ValueError(f"Prediction manifest missing holdout file_sha256 for {horizon_hours}h")
 
     if verify_pinned_hashes:
-        pinned_pred = APPROVED_PREDICTION_ARTIFACTS[horizon_hours]
+        pinned_pred = PREDICTIONS_BY_ROUND[development_round][horizon_hours]
         if (
             pred_manifest_sha != pinned_pred["manifest_sha256"]
             or dev_parquet_sha != pinned_pred["development_parquet_sha256"]
             or holdout_parquet_sha != pinned_pred["holdout_parquet_sha256"]
+            or (development_round == 3 and pred_manifest.get("dataset_schema_version") != 2)
         ):
-            raise ValueError(f"Pinned {horizon_hours}h direction-model artifact SHA-256 mismatch")
+            raise ValueError(
+                f"Pinned Round {development_round} {horizon_hours}h direction-model artifact SHA-256 mismatch"
+            )
+    elif development_round == 3 and pred_manifest.get("dataset_schema_version") != 2:
+        raise ValueError("Round 3 requires dataset_schema_version == 2 prediction artifact")
 
     if (
         pred_manifest.get("horizon_hours") != horizon_hours
-        or pred_manifest["prediction_files"]["development"]["file_sha256"] != dev_parquet_sha
-        or pred_manifest["prediction_files"]["holdout"]["file_sha256"] != holdout_parquet_sha
+        or pred_manifest.get("prediction_files", {}).get("development", {}).get("file_sha256")
+        != dev_parquet_sha
     ):
         raise ValueError(f"Prediction manifest disagrees with files for {horizon_hours}h")
 
@@ -452,17 +521,49 @@ def _candidate_rank_key(
     return (0, (b_val + e_val) / 2, Fraction(0), tau_exact, horizon_hours)
 
 
+def _summarize_trade_decomposition(trades: Sequence[ExecutedTrade]) -> dict:
+    """Informational Round 3 breakdown of gross PF, funding bp, and executed-trade hit rates."""
+    count = len(trades)
+    gross_bps = [t.gross_price_bp for t in trades]
+    gross_pf, inf_gross_pf = compute_profit_factor(gross_bps)
+    total_gross = exact_sum(gross_bps)
+    total_fee_slip = exact_sum([t.fee_slippage_bp for t in trades])
+    total_funding = exact_sum([t.funding_bp for t in trades])
+    return {
+        "cost_assumptions": dict(COST_ASSUMPTIONS),
+        "trade_count": count,
+        "gross_pf": float(gross_pf) if gross_pf is not None else None,
+        "infinite_gross_profit_factor": inf_gross_pf,
+        "total_gross_price_bp": float(total_gross),
+        "total_fee_slippage_bp": float(total_fee_slip),
+        "total_funding_bp": float(total_funding),
+        "net_win_rate": (sum(t.net_bp > 0 for t in trades) / count) if count else None,
+        "label_hit_rate": (
+            sum(t.gross_price_bp > ROUND_TRIP_COST_BP for t in trades) / count
+        )
+        if count
+        else None,
+        "gross_direction_hit_rate": (
+            sum(t.gross_price_bp > 0 for t in trades) / count
+        )
+        if count
+        else None,
+    }
+
+
 def evaluate_development_grid_with_trades(
     decisions_by_horizon: Mapping[int, Mapping[str, Sequence[DecisionRow]]],
     market: PhaseMarketData,
     *,
     fold_starts: Sequence[datetime],
+    development_round: int = DEVELOPMENT_ROUND,
     min_trades_per_swap: int = MIN_TRADES_PER_SWAP,
     seeds: Sequence[int] = PREDECLARED_SEEDS,
     include_maker_sensitivity: bool = True,
     progress: Callable[[str], None] | None = None,
 ) -> tuple[dict, dict[int, tuple[ExecutedTrade, ...]]]:
     """Evaluate all 15 (H, tau) candidates on development only and return report plus executed trades."""
+    _validate_development_round(development_round)
     if set(decisions_by_horizon) != set(CANDIDATE_HORIZONS):
         raise ValueError(f"Expected all three candidate horizons {CANDIDATE_HORIZONS}")
 
@@ -575,6 +676,16 @@ def evaluate_development_grid_with_trades(
                         [t for inst in INSTRUMENTS for t in sims[inst].trades]
                     ),
                 }
+            if development_round == 3:
+                entry["trade_decomposition"] = {
+                    "swaps": {
+                        inst: _summarize_trade_decomposition(sims[inst].trades)
+                        for inst in INSTRUMENTS
+                    },
+                    "combined": _summarize_trade_decomposition(
+                        [t for inst in INSTRUMENTS for t in sims[inst].trades]
+                    ),
+                }
 
             candidates_out.append(entry)
             if progress is not None:
@@ -596,6 +707,7 @@ def evaluate_development_grid_with_trades(
                     best_key = rank_key
                     best_candidate = entry
 
+    round_fail_token = "DM6_ROUND_FAIL" if development_round == 2 else "DM7_ROUND_FAIL"
     if best_candidate is None:
         selection_status = "INCONCLUSIVE"
         eligibility_status = "INCONCLUSIVE"
@@ -607,13 +719,13 @@ def evaluate_development_grid_with_trades(
         selected_tau = best_candidate["tau"]
         checks = best_candidate["eligibility_checks"]
         assert isinstance(checks, dict)
-        eligibility_status = "ELIGIBLE" if checks["all_swaps_passed"] else "DM6_ROUND_FAIL"
+        eligibility_status = "ELIGIBLE" if checks["all_swaps_passed"] else round_fail_token
 
     report = {
         "phase": "development",
         "phase_start_utc": market.phase_start_utc.isoformat(),
         "phase_end_utc": market.phase_end_utc.isoformat(),
-        "development_round": DEVELOPMENT_ROUND,
+        "development_round": development_round,
         "max_development_rounds": MAX_DEVELOPMENT_ROUNDS,
         "horizon_configurations_attempted": len(CANDIDATE_HORIZONS),
         "candidate_count": len(candidates_out),
@@ -639,6 +751,12 @@ def evaluate_development_grid_with_trades(
         "eligibility_status": eligibility_status,
         "generated_at_utc_note": "Deterministic offline evaluation; timestamps omitted for byte replay.",
     }
+    if development_round == 3:
+        report["stage1_terminal_verdict"] = (
+            STAGE1_ELIGIBLE_AWAITING_HOLDOUT_VERDICT
+            if eligibility_status == "ELIGIBLE"
+            else STAGE1_TERMINAL_FAIL_VERDICT
+        )
     return report, {h: tuple(items) for h, items in trades_by_horizon.items()}
 
 
@@ -647,6 +765,7 @@ def evaluate_development_grid(
     market: PhaseMarketData,
     *,
     fold_starts: Sequence[datetime],
+    development_round: int = DEVELOPMENT_ROUND,
     min_trades_per_swap: int = MIN_TRADES_PER_SWAP,
     seeds: Sequence[int] = PREDECLARED_SEEDS,
     include_maker_sensitivity: bool = True,
@@ -657,6 +776,7 @@ def evaluate_development_grid(
         decisions_by_horizon,
         market,
         fold_starts=fold_starts,
+        development_round=development_round,
         min_trades_per_swap=min_trades_per_swap,
         seeds=seeds,
         include_maker_sensitivity=include_maker_sensitivity,
