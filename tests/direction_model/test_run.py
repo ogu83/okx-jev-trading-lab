@@ -7,11 +7,11 @@ import pyarrow.parquet as pq
 import pytest
 
 from okx_lab.direction_model import run
-from okx_lab.direction_model.__main__ import STRATEGY_SPEC_COMMIT
+from okx_lab.direction_model.__main__ import DM7_STRATEGY_SPEC_COMMIT, STRATEGY_SPEC_COMMIT
 from okx_lab.direction_model.inputs import load_dataset
 from okx_lab.direction_model.splits import CLASS_NAMES, DEV_START, HOLDOUT_START
-from okx_lab.signal_dataset.dataset import SCHEMA
-from okx_lab.signal_dataset.features import FEATURE_ALLOWLIST
+from okx_lab.signal_dataset.dataset import SCHEMA, SCHEMA_V2
+from okx_lab.signal_dataset.features import FEATURE_ALLOWLIST, FEATURE_ALLOWLIST_V2
 from okx_lab.signal_dataset.inputs import HOUR, INSTRUMENTS
 
 
@@ -134,3 +134,88 @@ def test_multi_horizon_run_records_horizon_and_excludes_boundary_rows_in_diagnos
         assert primary["rows"] == 3
         assert primary["excluded_boundary_rows"] == expected_excluded
         assert primary["scored_rows"] == 3 - expected_excluded
+
+
+def test_v2_run_exports_label_free_holdout_preserves_23_feature_order_and_suppresses_diagnostics(
+    tmp_path, monkeypatch
+):
+    assert DM7_STRATEGY_SPEC_COMMIT == "a7a36cf2be467ec031514c0340516ac372d56eec"
+    source = tmp_path / "source-v2-4h"
+    source.mkdir()
+    training = [DEV_START - timedelta(hours=120 - i) for i in range(36)]
+    dates = training + [DEV_START, HOLDOUT_START, HOLDOUT_START.replace(month=10)]
+    rows = []
+    for inst in INSTRUMENTS:
+        for idx, time in enumerate(dates):
+            feat_vals = {name: float(idx % 3) for name in FEATURE_ALLOWLIST_V2}
+            feat_vals["hour_of_day_utc"] = time.hour
+            feat_vals["day_of_week_utc"] = time.weekday()
+            rows.append({
+                **feat_vals,
+                "inst_id": inst,
+                "bar_open_utc": time - HOUR,
+                "decision_utc": time,
+                "label_end_utc": time + 4 * HOUR,
+                "label": CLASS_NAMES[idx % 3],
+                "label_status": "valid",
+                "forward_return": 0.0,
+            })
+    parquet = source / "dataset.parquet"
+    pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA_V2), parquet)
+    p_hash = hashlib.sha256(parquet.read_bytes()).hexdigest()
+    manifest = {
+        "schema_version": 2,
+        "horizon_hours": 4,
+        "source_snapshot_id": "stage-0-first",
+        "costs": {
+            "version": 1,
+            "round_trip_cost_bp": 14,
+            "taker_fee_bp_per_fill": 5,
+            "adverse_slippage_bp_per_fill": 2,
+        },
+        "feature_allowlist": list(FEATURE_ALLOWLIST_V2),
+        "dataset_file_sha256": p_hash,
+        "row_count": len(rows),
+        "input_file_sha256": {},
+        "outage_list_canonical_sha256": "fixture",
+    }
+    payload = json.dumps(manifest).encode()
+    (source / "manifest.json").write_bytes(payload)
+    loaded = load_dataset(source, manifest_sha256=hashlib.sha256(payload).hexdigest(), parquet_sha256=p_hash)
+
+    # Anti-snooping guard: v2 runs must never invoke score_development
+    def forbid_score_development(*_args, **_kwargs):
+        raise AssertionError("score_development must not run on Schema Version 2 predictions")
+
+    monkeypatch.setattr(run, "score_development", forbid_score_development)
+
+    out, replay = tmp_path / "run-v2", tmp_path / "run-v2-replay"
+    run.publish_run(loaded, out, "fixture-code", DM7_STRATEGY_SPEC_COMMIT)
+    run.publish_run(loaded, replay, "fixture-code", DM7_STRATEGY_SPEC_COMMIT)
+
+    assert not (out / "development_diagnostics.json").exists()
+    assert not (replay / "development_diagnostics.json").exists()
+    for name in ("manifest.json", "development.parquet", "holdout.parquet"):
+        assert (out / name).read_bytes() == (replay / name).read_bytes()
+
+    holdout = pq.read_table(out / "holdout.parquet")
+    assert {"label", "label_status", "forward_return"}.isdisjoint(holdout.column_names)
+    assert tuple(holdout.column_names) == (
+        "inst_id",
+        "bar_open_utc",
+        "decision_utc",
+        "label_end_utc",
+        "fold_start_utc",
+        "p_short",
+        "p_no_trade",
+        "p_long",
+        "decision",
+        "abstention_reason",
+    )
+    out_manifest = json.loads((out / "manifest.json").read_bytes())
+    assert out_manifest["dataset_schema_version"] == 2
+    assert tuple(out_manifest["feature_order"]) == FEATURE_ALLOWLIST_V2
+    assert out_manifest["horizon_hours"] == 4
+    assert out_manifest["strategy_evaluation_spec_commit"] == DM7_STRATEGY_SPEC_COMMIT
+    assert out_manifest["development_diagnostics"] is None
+    assert out_manifest["configured_params"]["random_seed"] == 20261206
