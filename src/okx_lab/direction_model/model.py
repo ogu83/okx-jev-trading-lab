@@ -33,13 +33,22 @@ class FitAudit:
         }
 
 
-def matrix(rows: list[dict]) -> list[list[float]]:
-    return [[row[name] if row[name] is not None else float("nan") for name in FEATURE_ALLOWLIST]
+def matrix(
+    rows: list[dict], *, feature_order: tuple[str, ...] = FEATURE_ALLOWLIST
+) -> list[list[float]]:
+    return [[row[name] if row[name] is not None else float("nan") for name in feature_order]
             for row in rows]
 
 
-def fit_fold(inst: str, fold: Fold, history: list[dict], prediction_rows: list[dict],
-             audit: FitAudit) -> list[tuple[float, ...]]:
+def fit_fold(
+    inst: str,
+    fold: Fold,
+    history: list[dict],
+    prediction_rows: list[dict],
+    audit: FitAudit,
+    *,
+    feature_order: tuple[str, ...] = FEATURE_ALLOWLIST,
+) -> list[tuple[float, ...]]:
     train, purged = training_rows(history, fold.start)
     train.sort(key=lambda row: row["decision_utc"])
     counts = Counter(row["label"] for row in train)
@@ -59,12 +68,19 @@ def fit_fold(inst: str, fold: Fold, history: list[dict], prediction_rows: list[d
         if set(counts) != set(CLASS_NAMES):
             raise ValueError(f"{inst} {fold.start.isoformat()}: training requires all three classes")
         model = CatBoostClassifier(**MODEL_PARAMS)
-        model.fit(matrix(train), [CLASS_NAMES.index(row["label"]) for row in train])
+        model.fit(
+            matrix(train, feature_order=feature_order),
+            [CLASS_NAMES.index(row["label"]) for row in train],
+        )
         detail["resolved_params"] = model.get_all_params()
         detail["status"] = "complete"
         indices = [list(model.classes_).index(class_id) for class_id in range(len(CLASS_NAMES))]
-        return [tuple(float(row[idx]) for idx in indices)
-                for row in model.predict_proba(matrix(prediction_rows), thread_count=1)]
+        return [
+            tuple(float(row[idx]) for idx in indices)
+            for row in model.predict_proba(
+                matrix(prediction_rows, feature_order=feature_order), thread_count=1
+            )
+        ]
     except Exception as exc:
         if detail["status"] != "complete":
             detail.update(status="failed", error=f"{type(exc).__name__}: {exc}")

@@ -11,7 +11,7 @@ from uuid import uuid4
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from okx_lab.signal_dataset.features import FEATURE_ALLOWLIST
+from okx_lab.signal_dataset.features import feature_allowlist_for_version
 from okx_lab.signal_dataset.inputs import HOUR, INSTRUMENTS
 
 from .decisions import INFORMATIONAL_GRID, PROVISIONAL_TAU, decide
@@ -33,9 +33,15 @@ DEV_SCHEMA = pa.schema([
 ])
 
 
-def _predict(dataset: ModelDataset, audit: FitAudit) -> tuple[dict, dict]:
+def _predict(dataset: ModelDataset, audit: FitAudit) -> tuple[dict, dict | None]:
     if not dataset.rows:
         raise ValueError("Cannot run with an empty dataset")
+    dataset_schema_version = dataset.manifest["schema_version"]
+    feature_order = feature_allowlist_for_version(dataset_schema_version)
+    if tuple(dataset.manifest["feature_allowlist"]) != feature_order:
+        raise ValueError("Dataset feature_allowlist disagrees with schema version")
+    emit_diagnostics = dataset_schema_version == 1
+
     end = max(row["decision_utc"] for row in dataset.rows) + HOUR
     history = {inst: [row for row in dataset.rows if row["inst_id"] == inst] for inst in INSTRUMENTS}
     output = {"development": [], "holdout": []}
@@ -45,8 +51,10 @@ def _predict(dataset: ModelDataset, audit: FitAudit) -> tuple[dict, dict]:
             current = [row for row in rows if fold.start <= row["decision_utc"] < fold.end]
             if not current:
                 continue
-            probabilities = fit_fold(inst, fold, rows, current, audit)
-            if fold.phase == "development":
+            probabilities = fit_fold(
+                inst, fold, rows, current, audit, feature_order=feature_order
+            )
+            if fold.phase == "development" and emit_diagnostics:
                 counts = audit.fits[-1]["training_class_counts"]
                 baseline = tuple((count + 1) / (sum(counts) + len(CLASS_NAMES)) for count in counts)
             for source, p in zip(current, probabilities, strict=True):
@@ -54,19 +62,23 @@ def _predict(dataset: ModelDataset, audit: FitAudit) -> tuple[dict, dict]:
                 decision, reason = decide(p, available)
                 result = {
                     **{key: source[key] for key in ("inst_id", "bar_open_utc", "decision_utc", "label_end_utc")},
-                    "fold_start_utc": fold.start, **dict(zip((f"p_{name}" for name in CLASS_NAMES), p, strict=True)),
+                    "fold_start_utc": fold.start,
+                    **dict(zip((f"p_{name}" for name in CLASS_NAMES), p, strict=True)),
                     "decision": decision, "abstention_reason": reason,
                 }
                 if fold.phase == "development":
                     result.update({key: source[key] for key in LABEL_FIELDS})
-                    diagnostic_rows[inst].append({
-                        **result, "phase": fold.phase, "available": available,
-                        "baseline": baseline, "probabilities": p,
-                    })
+                    if emit_diagnostics:
+                        diagnostic_rows[inst].append({
+                            **result, "phase": fold.phase, "available": available,
+                            "baseline": baseline, "probabilities": p,
+                        })
                 output[fold.phase].append(result)
 
     for rows in output.values():
         rows.sort(key=lambda row: (row["inst_id"], row["decision_utc"]))
+    if not emit_diagnostics:
+        return output, None
     report = {
         "phase": "development",
         "informational_threshold_count": len(INFORMATIONAL_GRID),
@@ -93,6 +105,8 @@ def publish_run(dataset: ModelDataset, output: Path, code_revision: str, strateg
     env.update(python=platform.python_version(), platform=platform.platform())
     if env["catboost"] != "1.2.8":
         raise ValueError("Expected CatBoost 1.2.8")
+    dataset_schema_version = dataset.manifest["schema_version"]
+    feature_order = feature_allowlist_for_version(dataset_schema_version)
     manifest = {
         "schema_version": 1, "code_revision": code_revision, "strategy_evaluation_spec_commit": strategy_spec_commit,
         "dataset_manifest_sha256": dataset.manifest_sha256,
@@ -101,9 +115,11 @@ def publish_run(dataset: ModelDataset, output: Path, code_revision: str, strateg
         "input_file_sha256": dataset.manifest["input_file_sha256"],
         "outage_list_canonical_sha256": dataset.manifest["outage_list_canonical_sha256"],
         "dataset_costs": dataset.manifest["costs"], "horizon_hours": dataset.manifest["horizon_hours"],
-        "feature_order": FEATURE_ALLOWLIST, "class_ids": dict(enumerate(CLASS_NAMES)),
+        "feature_order": feature_order, "class_ids": dict(enumerate(CLASS_NAMES)),
         "configured_params": dict(MODEL_PARAMS), "provisional_tau": PROVISIONAL_TAU, "environment": env,
     }
+    if dataset_schema_version != 1:
+        manifest["dataset_schema_version"] = dataset_schema_version
     audit = FitAudit()
     try:
         predictions, diagnostics = _predict(dataset, audit)
@@ -117,11 +133,15 @@ def publish_run(dataset: ModelDataset, output: Path, code_revision: str, strateg
                 prediction_files[phase] = {
                     "path": path.name, "file_sha256": _digest(path), "row_count": table.num_rows,
                 }
-            diagnostics_path = directory / "development_diagnostics.json"
-            _write_json(diagnostics_path, diagnostics)
+            if diagnostics is not None:
+                diagnostics_path = directory / "development_diagnostics.json"
+                _write_json(diagnostics_path, diagnostics)
+                diagnostics_meta = {"path": diagnostics_path.name, "file_sha256": _digest(diagnostics_path)}
+            else:
+                diagnostics_meta = None
             _write_json(directory / "manifest.json", {
                 **manifest, **audit.summary(), "fits": audit.fits, "prediction_files": prediction_files,
-                "development_diagnostics": {"path": diagnostics_path.name, "file_sha256": _digest(diagnostics_path)},
+                "development_diagnostics": diagnostics_meta,
             })
             directory.rename(output)
     except (Exception, KeyboardInterrupt) as exc:
