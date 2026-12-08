@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-07)
-**DM7 Round 3 feature schema approved by Oguz (`DM7 approved by Oguz (2026-12-07)`).** Implementing `DM7.1` (Feature Schema Version 2 `1h`, `4h` and `8h` signal datasets).
+**DM7.1 Schema Version 2 multi-horizon dataset checkpoint complete.** Primary and replay v2 builds (`1h`, `4h`, `8h`) verified byte-identical and value-identical to v1 on all 12 V1 features and labels; awaiting DM7.1 checkpoint review before DM7.2.
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -144,9 +144,19 @@ Oguz approved the Round 3 (`DM7`) amendments (`DM7 approved by Oguz (2026-12-07)
 
 - **Approved decisions (2026-12-07):** (1) keep all `11` new features (`23` total in Schema Version 2, `schema_version = 2`): positions `1..12` preserve the exact V1 manifest/Parquet order, followed by positions `13..23` (`funding_rate_mean_3`, `funding_rate_mean_21`, `funding_rate_change_1`, `funding_rate_zscore_21`, `return_72h`, `return_168h`, `close_position_168h`, `realized_volatility_168h`, `volatility_ratio_24h_168h`, `other_swap_return_4h`, `return_spread_24h`); (2) `funding_rate_zscore_21 = (r[-1] - mean(r[-21:])) / pstdev(r[-21:])` over the inclusive 21-settlement window with population `pstdev` (`null` when `pstdev == 0`); (3) `close_position_168h` uses the `168` consecutive 1H bars `t - 167 .. t`; (4) keep the strict purge `label_end_utc < S - 24h` unchanged (the purge prevents label-interval overlap between training rows and the evaluation fold; backward feature lookbacks read only bars that close before `decision_utc`, creating no lookahead even when those bars lie inside older training labels); (5) output directories `runs/stage-1/signal-dataset-v2-{1h,4h,8h}`, `runs/stage-1/direction-model-v2-{1h,4h,8h}` and `runs/stage-1/strategy-evaluation-dm7-dev` (each with a `-replay` sibling), under the predeclared anti-snooping one-shot rule and terminal Round 3 rule (`Stage 1 FAIL (development budget 3/3 exhausted)` on `DM7_ROUND_FAIL` or `INCONCLUSIVE`, holdout never scored).
 
+## DM7.1 Schema Version 2 multi-horizon dataset checkpoint (2026-12-07)
+
+Implemented `DM7.1` (`d15b851`) in `src/okx_lab/signal_dataset/` and `tests/signal_dataset/`, adding `--schema-version {1, 2}` (default `1`) and the 23-feature Schema Version 2 (`schema_version = 2`) allowlist (`12` V1 features in exact order followed by `11` new `<= 168h` features). Built and offline-replayed all three v2 horizons network-blocked against `data/okx/snapshots/stage-0-first` (`41,779` rows per swap, `83,558` rows total per build):
+
+- **`1h` v2 primary == replay (`runs/stage-1/signal-dataset-v2-1h{,-replay}`):** `manifest.json` SHA-256 `4d55edb43633ff2bdb9a60926100b85b90952541ad3d20b7f897b95f926ee5c8`, `dataset.parquet` SHA-256 `b4fc0cfea52d34fc7c5e345061bdfcd556b3d35c28d8ef4084137cfd928e6716`.
+- **`4h` v2 primary == replay (`runs/stage-1/signal-dataset-v2-4h{,-replay}`):** `manifest.json` SHA-256 `e8d0de5796630c428478612561ca7148a9b30f4de85f71f8c251ff50c712e4bc`, `dataset.parquet` SHA-256 `53200245c44ff9e14e0dbd8da9bb3bb9b14635f03fde20265b58455dc3edd39a`.
+- **`8h` v2 primary == replay (`runs/stage-1/signal-dataset-v2-8h{,-replay}`):** `manifest.json` SHA-256 `1158eed63d79882ace2bbe6d57188ca82ff6d0db093e6a8bb2de93bdcfe9fe4c`, `dataset.parquet` SHA-256 `4af862520b3c0e3e924c226f677a013c9ba740f6ae52c5ca7792c9007be03505`.
+- **Parity and null checks:** for every horizon `H in {1h, 4h, 8h}`, projecting `dataset.parquet` onto the 19 V1 columns (`inst_id`, `bar_open_utc`, `decision_utc`, the 12 V1 features, `label_end_utc`, `label_status`, `label`, `forward_return`) equals the frozen V1/DM6 dataset identically (`41,766 / 12 / 0 / 1` for `1h`, `41,760 / 15 / 0 / 4` for `4h`, `41,752 / 19 / 0 / 8` for `8h`). Training-pool (`< 2024-03-01`) start, masked-halt (`11` rows) and unmasked post-halt warm-up null counts matched the predicted table to the exact row across all 11 new features on both swaps (`27, 171, 19, 171, 155, 347, 345, 347, 347, 19, 59`). In the development window (`[2024-03-01, 2025-09-01)`, `13,176` rows/swap), 10 of 11 new features have `0` nulls, while `funding_rate_zscore_21` has `88` nulls (`11 x 8h` settlement windows) on BTC and `216` nulls (`27 x 8h` settlement windows) on ETH where 21 consecutive OKX funding settlements clamped to the exact `+0.0001` (`+1 bp`) baseline deadband rate (`pstdev == 0 -> null`, handled natively by CatBoost `nan_mode = Min`). Recomputed features at 205 truncated-input cutoffs (`200` random + `5` Dec 18 halt/delayed-settlement cutoffs) matched all 23 exported columns identically.
+- **Integrity:** all 17 protected artifact directory/file trees matched their pre-run SHA-256 digests. Suite passed `153 passed, 4 skipped` by default and `157 passed, 0 skipped` with `OKX_DATASET_CHECKPOINT=1`.
+
 ## Next step
 
-Implement `DM7.1` (tests first, then Schema Version 2 feature/dataset implementation, then network-blocked `1h`, `4h` and `8h` v2 primary and replay builds) and STOP at the `DM7.1` checkpoint.
+STOP at the `DM7.1` checkpoint and await review and pinning approval of the `1h`, `4h` and `8h` Schema Version 2 dataset digests before implementing `DM7.2`. Holdout outcomes remain untouched.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
