@@ -6,8 +6,10 @@ from fractions import Fraction
 
 import pytest
 
+from okx_lab.direction_model.__main__ import DM7_STRATEGY_SPEC_COMMIT, STRATEGY_SPEC_COMMIT
+from okx_lab.direction_model.inputs import APPROVED_DATASETS, APPROVED_DATASETS_V2
 from okx_lab.signal_dataset.inputs import HOUR, INSTRUMENTS
-from okx_lab.strategy_evaluation.__main__ import build_parser
+from okx_lab.strategy_evaluation.__main__ import build_parser, resolve_round_paths
 from okx_lab.strategy_evaluation.engine import (
     CandleBar,
     DecisionRow,
@@ -15,9 +17,12 @@ from okx_lab.strategy_evaluation.engine import (
 )
 from okx_lab.strategy_evaluation.selection import (
     APPROVED_PREDICTION_ARTIFACTS,
+    APPROVED_PREDICTION_ARTIFACTS_V2,
     CANDIDATE_HORIZONS,
     CANDIDATE_TAUS,
     MIN_TRADES_PER_SWAP,
+    STAGE1_ELIGIBLE_AWAITING_HOLDOUT_VERDICT,
+    STAGE1_TERMINAL_FAIL_VERDICT,
     evaluate_development_grid,
     load_development_decisions_for_horizon,
     load_development_market_from_snapshot,
@@ -557,3 +562,306 @@ def test_preflight_checks_decision_reproduction_price_invariant_and_market_facts
     pq.write_table(pa.Table.from_pylist(bad_ds, schema=DATASET_SCHEMA), dataset_dirs[4] / "dataset.parquet")
     with pytest.raises(ValueError, match="Price invariant mismatch"):
         verify_price_invariant_against_datasets(trades_by_h, dataset_dirs)
+
+
+def test_round3_pinned_v2_registry_cli_resolution_and_tamper_rejection(tmp_path):
+    import hashlib
+    import json
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from okx_lab.direction_model.run import DEV_SCHEMA
+    from okx_lab.signal_dataset.dataset import SCHEMA_V2
+    from okx_lab.signal_dataset.features import FEATURE_ALLOWLIST_V2
+    from okx_lab.strategy_evaluation.engine import DEV_PHASE_START
+
+    # Verify Round 2 pinned registry is preserved alongside Round 3 pinned v2 registry
+    assert set(APPROVED_PREDICTION_ARTIFACTS) == {1, 4, 8}
+    assert set(APPROVED_PREDICTION_ARTIFACTS_V2) == {1, 4, 8}
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[1]["relative_dir"] == "runs/stage-1/direction-model-v2-1h"
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[1]["manifest_sha256"] == "74280c9b8dcdcf227cfa226bc6eca78245dabe5af269134caac3eb829df94fb0"
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[1]["development_parquet_sha256"] == "fc3adc047e62b4710ac500e2b9c31b288a91a44cddda464db81682922b55459c"
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[1]["holdout_parquet_sha256"] == "27f0725f1d2174ace29846f1b0fa17ce32da4b68f4ae1406df82bf172294b543"
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[4]["relative_dir"] == "runs/stage-1/direction-model-v2-4h"
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[4]["manifest_sha256"] == "dd6e5527763c882016187c953ba555c82eba6ca0a5fa7016e287867c95a0ce80"
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[4]["development_parquet_sha256"] == "2b2ffc2a82bc72479dc1b6de84b62160cd98f2965aaca05b6bd546bd48497d98"
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[4]["holdout_parquet_sha256"] == "dae60637cda125e063b32fbd554f0a68e2ce8009bc7a4077b794961e665e2966"
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[8]["relative_dir"] == "runs/stage-1/direction-model-v2-8h"
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[8]["manifest_sha256"] == "8697f42567ac0890b9c5a76e87081faf776b35da13d0aad2ab58144ec4eb7935"
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[8]["development_parquet_sha256"] == "3b91632053147eaf1a0dd1bc430295d0adf215e66fac67b33c3f965b6c832294"
+    assert APPROVED_PREDICTION_ARTIFACTS_V2[8]["holdout_parquet_sha256"] == "af23b5b2f6dfce6d62f63a039478cd360a69bde5f3791cdf2f79c3e1731ca45c"
+
+    parser = build_parser()
+    args_r2 = parser.parse_args(["evaluate-development", "--snapshot", "s", "--output", "o"])
+    ds_r2, pr_r2, spec_r2 = resolve_round_paths(args_r2, root=tmp_path)
+    assert spec_r2 == STRATEGY_SPEC_COMMIT
+    assert ds_r2[1] == (tmp_path / APPROVED_DATASETS[1]["relative_dir"]).resolve()
+    assert pr_r2[8] == (tmp_path / APPROVED_PREDICTION_ARTIFACTS[8]["relative_dir"]).resolve()
+
+    args_r3 = parser.parse_args(["evaluate-development", "--round", "3", "--snapshot", "s", "--output", "o"])
+    ds_r3, pr_r3, spec_r3 = resolve_round_paths(args_r3, root=tmp_path)
+    assert spec_r3 == DM7_STRATEGY_SPEC_COMMIT
+    assert ds_r3[1] == (tmp_path / APPROVED_DATASETS_V2[1]["relative_dir"]).resolve()
+    assert pr_r3[4] == (tmp_path / APPROVED_PREDICTION_ARTIFACTS_V2[4]["relative_dir"]).resolve()
+
+    args_preflight = parser.parse_args(["preflight", "--round", "3", "--snapshot", "s"])
+    assert args_preflight.command == "preflight" and args_preflight.round == 3
+
+    # Cross-round or unapproved directory override in Round 3 must be rejected
+    args_cross = parser.parse_args([
+        "evaluate-development", "--round", "3", "--snapshot", "s",
+        "--predictions-1h", str(tmp_path / "runs/stage-1/direction-model"),
+        "--output", "o",
+    ])
+    with pytest.raises(ValueError, match="Round 3"):
+        resolve_round_paths(args_cross, root=tmp_path)
+
+    # Synthetic tampered v2 artifact directory must be rejected when verify_pinned_hashes=True
+    ds_dir = tmp_path / "v2-ds-1h"
+    pr_dir = tmp_path / "v2-pr-1h"
+    ds_dir.mkdir()
+    pr_dir.mkdir()
+    feat_vals = {name: 0.1 for name in FEATURE_ALLOWLIST_V2}
+    feat_vals["hour_of_day_utc"] = 0
+    feat_vals["day_of_week_utc"] = 4
+    ds_rows = [
+        {
+            **feat_vals,
+            "inst_id": inst,
+            "bar_open_utc": DEV_PHASE_START - HOUR,
+            "decision_utc": DEV_PHASE_START,
+            "label_end_utc": DEV_PHASE_START + HOUR,
+            "label_status": "valid",
+            "label": "long",
+            "forward_return": 0.01,
+        }
+        for inst in INSTRUMENTS
+    ]
+    ds_pq = ds_dir / "dataset.parquet"
+    pq.write_table(pa.Table.from_pylist(ds_rows, schema=SCHEMA_V2), ds_pq)
+    ds_sha = hashlib.sha256(ds_pq.read_bytes()).hexdigest()
+    (ds_dir / "manifest.json").write_bytes(
+        json.dumps({"schema_version": 2, "horizon_hours": 1, "dataset_file_sha256": ds_sha}).encode()
+    )
+
+    pr_rows = [
+        {
+            "inst_id": inst,
+            "bar_open_utc": DEV_PHASE_START - HOUR,
+            "decision_utc": DEV_PHASE_START,
+            "label_end_utc": DEV_PHASE_START + HOUR,
+            "fold_start_utc": DEV_PHASE_START,
+            "p_short": 0.1,
+            "p_no_trade": 0.2,
+            "p_long": 0.7,
+            "decision": "long",
+            "abstention_reason": None,
+            "label": "long",
+            "label_status": "valid",
+            "forward_return": 0.01,
+        }
+        for inst in INSTRUMENTS
+    ]
+    dev_pq = pr_dir / "development.parquet"
+    pq.write_table(pa.Table.from_pylist(pr_rows, schema=DEV_SCHEMA), dev_pq)
+    dev_sha = hashlib.sha256(dev_pq.read_bytes()).hexdigest()
+    (pr_dir / "manifest.json").write_bytes(
+        json.dumps({
+            "dataset_schema_version": 2,
+            "horizon_hours": 1,
+            "prediction_files": {
+                "development": {"file_sha256": dev_sha},
+                "holdout": {"file_sha256": "deadbeef" * 8},
+            },
+        }).encode()
+    )
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        load_development_decisions_for_horizon(
+            ds_dir, pr_dir, horizon_hours=1, development_round=3, verify_pinned_hashes=True
+        )
+
+
+def test_round3_verdicts_dm7_round_fail_inconclusive_and_eligible():
+    assert STAGE1_TERMINAL_FAIL_VERDICT == "Stage 1 FAIL (development budget 3/3 exhausted)"
+    assert "PENDING_OGUZ_HOLDOUT_DECISION" in STAGE1_ELIGIBLE_AWAITING_HOLDOUT_VERDICT
+
+    # 1) INCONCLUSIVE (< 200 trades per swap) -> Stage 1 FAIL (development budget 3/3 exhausted)
+    dec_inc, mkt_inc, folds_inc = _build_grid_fixture(
+        hours_count=40,
+        price_step_fn=lambda _inst, _step, p: p + Decimal("5"),
+        probs_by_horizon=lambda _h, _inst, _s: (0.05, 0.05, 0.90),
+    )
+    res_inc = evaluate_development_grid(
+        dec_inc, mkt_inc, fold_starts=folds_inc, development_round=3, seeds=(202612070000,)
+    )
+    assert res_inc["development_round"] == 3
+    assert res_inc["selection_status"] == "INCONCLUSIVE"
+    assert res_inc["eligibility_status"] == "INCONCLUSIVE"
+    assert res_inc["stage1_terminal_verdict"] == "Stage 1 FAIL (development budget 3/3 exhausted)"
+
+    # 2) Selected candidate failing a gate -> DM7_ROUND_FAIL + Stage 1 FAIL (development budget 3/3 exhausted)
+    #    while Round 2 on the exact same inputs continues to return DM6_ROUND_FAIL without stage1_terminal_verdict.
+    def flat_or_step(_inst: str, step: int, _prev: Decimal) -> Decimal:
+        return Decimal("1030") if step % 2 == 0 else Decimal("1000")
+
+    def asymmetric_probs(horizon: int, inst: str, step: int) -> tuple[float, float, float]:
+        if horizon != 1 or step >= 220:
+            return (0.10, 0.80, 0.10)
+        up_next = step % 2 == 0
+        if inst == "BTC-USDT-SWAP":
+            want_long = up_next
+        else:
+            want_long = up_next if (step // 2) % 2 == 0 else not up_next
+        return (0.10, 0.35, 0.55) if want_long else (0.55, 0.35, 0.10)
+
+    dec_fail, mkt_fail, folds_fail = _build_grid_fixture(
+        hours_count=230,
+        price_step_fn=flat_or_step,
+        probs_by_horizon=asymmetric_probs,
+    )
+    res_r2 = evaluate_development_grid(
+        dec_fail, mkt_fail, fold_starts=folds_fail, development_round=2, seeds=(202612070000,)
+    )
+    assert res_r2["development_round"] == 2
+    assert res_r2["eligibility_status"] == "DM6_ROUND_FAIL"
+    assert "stage1_terminal_verdict" not in res_r2
+
+    res_r3_fail = evaluate_development_grid(
+        dec_fail, mkt_fail, fold_starts=folds_fail, development_round=3, seeds=(202612070000,)
+    )
+    assert res_r3_fail["development_round"] == 3
+    assert res_r3_fail["selection_status"] == "SELECTED"
+    assert res_r3_fail["eligibility_status"] == "DM7_ROUND_FAIL"
+    assert res_r3_fail["stage1_terminal_verdict"] == "Stage 1 FAIL (development budget 3/3 exhausted)"
+    assert all("trade_decomposition" in c for c in res_r3_fail["candidates"])
+
+    # 3) ELIGIBLE -> awaits Oguz's holdout decision and does NOT record Stage 1 FAIL
+    def oscillating_price(_inst: str, step: int, prev: Decimal) -> Decimal:
+        block = (step // 8) % 2
+        return prev + (Decimal("10") if block == 0 else Decimal("-10"))
+
+    def winning_probs(horizon: int, _inst: str, step: int) -> tuple[float, float, float]:
+        if horizon != 4 or step % 4 != 0:
+            return (0.10, 0.80, 0.10)
+        win_dir = ((step // 8) % 2) == 0
+        if (step // 4) % 5 == 4:
+            win_dir = not win_dir
+        return (0.10, 0.38, 0.52) if win_dir else (0.52, 0.38, 0.10)
+
+    dec_win, mkt_win, folds_win = _build_grid_fixture(
+        hours_count=1700,
+        price_step_fn=oscillating_price,
+        probs_by_horizon=winning_probs,
+    )
+    res_r3_win = evaluate_development_grid(dec_win, mkt_win, fold_starts=folds_win, development_round=3)
+    assert res_r3_win["development_round"] == 3
+    assert res_r3_win["selection_status"] == "SELECTED"
+    assert res_r3_win["eligibility_status"] == "ELIGIBLE"
+    assert res_r3_win["stage1_terminal_verdict"] == STAGE1_ELIGIBLE_AWAITING_HOLDOUT_VERDICT
+    assert "Stage 1 FAIL" not in res_r3_win["stage1_terminal_verdict"]
+
+
+def test_round3_evaluate_development_never_opens_holdout_predictions_or_claim_ledger(
+    tmp_path, monkeypatch
+):
+    import hashlib
+    import json
+    from pathlib import Path
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from okx_lab.direction_model.run import DEV_SCHEMA
+    from okx_lab.signal_dataset.dataset import SCHEMA_V2
+    from okx_lab.signal_dataset.features import FEATURE_ALLOWLIST_V2
+    from okx_lab.strategy_evaluation.engine import DEV_PHASE_START
+
+    ds_dir = tmp_path / "v2-ds-4h"
+    pr_dir = tmp_path / "v2-pr-4h"
+    ds_dir.mkdir()
+    pr_dir.mkdir()
+    feat_vals = {name: 0.2 for name in FEATURE_ALLOWLIST_V2}
+    feat_vals["hour_of_day_utc"] = 0
+    feat_vals["day_of_week_utc"] = 4
+    ds_rows = [
+        {
+            **feat_vals,
+            "inst_id": inst,
+            "bar_open_utc": DEV_PHASE_START - HOUR,
+            "decision_utc": DEV_PHASE_START,
+            "label_end_utc": DEV_PHASE_START + 4 * HOUR,
+            "label_status": "valid",
+            "label": "long",
+            "forward_return": 0.02,
+        }
+        for inst in INSTRUMENTS
+    ]
+    ds_pq = ds_dir / "dataset.parquet"
+    pq.write_table(pa.Table.from_pylist(ds_rows, schema=SCHEMA_V2), ds_pq)
+    ds_sha = hashlib.sha256(ds_pq.read_bytes()).hexdigest()
+    (ds_dir / "manifest.json").write_bytes(
+        json.dumps({"schema_version": 2, "horizon_hours": 4, "dataset_file_sha256": ds_sha}).encode()
+    )
+
+    pr_rows = [
+        {
+            "inst_id": inst,
+            "bar_open_utc": DEV_PHASE_START - HOUR,
+            "decision_utc": DEV_PHASE_START,
+            "label_end_utc": DEV_PHASE_START + 4 * HOUR,
+            "fold_start_utc": DEV_PHASE_START,
+            "p_short": 0.05,
+            "p_no_trade": 0.15,
+            "p_long": 0.80,
+            "decision": "long",
+            "abstention_reason": None,
+            "label": "long",
+            "label_status": "valid",
+            "forward_return": 0.02,
+        }
+        for inst in INSTRUMENTS
+    ]
+    dev_pq = pr_dir / "development.parquet"
+    pq.write_table(pa.Table.from_pylist(pr_rows, schema=DEV_SCHEMA), dev_pq)
+    dev_sha = hashlib.sha256(dev_pq.read_bytes()).hexdigest()
+    # Notice: holdout.parquet is deliberately NOT even written on disk; manifest carries its hash.
+    (pr_dir / "manifest.json").write_bytes(
+        json.dumps({
+            "dataset_schema_version": 2,
+            "horizon_hours": 4,
+            "prediction_files": {
+                "development": {"file_sha256": dev_sha},
+                "holdout": {"file_sha256": "f" * 64},
+            },
+        }).encode()
+    )
+
+    orig_open = Path.open
+    orig_read_bytes = Path.read_bytes
+    orig_pq_read_table = pq.read_table
+
+    def _guard_path(path_obj) -> None:
+        text = str(path_obj).lower()
+        if "holdout" in text or ".holdout-claim-ledger" in text:
+            raise AssertionError(f"Forbidden holdout or claim-ledger access: {path_obj}")
+
+    def guarded_open(self, *args, **kwargs):
+        _guard_path(self)
+        return orig_open(self, *args, **kwargs)
+
+    def guarded_read_bytes(self):
+        _guard_path(self)
+        return orig_read_bytes(self)
+
+    def guarded_pq_read_table(source, *args, **kwargs):
+        if isinstance(source, (str, Path)):
+            _guard_path(source)
+        return orig_pq_read_table(source, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", guarded_open)
+    monkeypatch.setattr(Path, "read_bytes", guarded_read_bytes)
+    monkeypatch.setattr(pq, "read_table", guarded_pq_read_table)
+
+    loaded, prov = load_development_decisions_for_horizon(
+        ds_dir, pr_dir, horizon_hours=4, development_round=3, verify_pinned_hashes=False
+    )
+    assert prov["holdout_parquet_sha256"] == "f" * 64
+    assert all(len(loaded[inst]) == 1 for inst in INSTRUMENTS)
+    assert not (tmp_path / "runs" / "stage-1" / ".holdout-claim-ledger").exists()
