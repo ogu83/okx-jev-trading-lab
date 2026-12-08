@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-08)
-**DM7.1 checkpoint APPROVED (`2026-12-08`); implementing `DM7.2`.** Pinned Schema Version 2 dataset digests recorded; implementing tests-first `DM7.2` (Schema Version 2 direction-model registry and `1h`, `4h`, `8h` Round 3 runs with anti-snooping diagnostics suppression).
+**DM7.2 Schema Version 2 multi-horizon direction-model checkpoint complete.** Primary and replay v2 prediction exports (`1h`, `4h`, `8h`) verified byte-identical (`68/68` fits each, label-free `holdout.parquet`, zero classification/PnL/feature-importance snooping); awaiting DM7.2 checkpoint review before DM7.3.
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -155,9 +155,19 @@ Implemented `DM7.1` (`d15b851`) in `src/okx_lab/signal_dataset/` and `tests/sign
 - **Integrity:** all 17 protected artifact directory/file trees matched their pre-run SHA-256 digests. Suite passed `153 passed, 4 skipped` by default and `157 passed, 0 skipped` with `OKX_DATASET_CHECKPOINT=1`.
 - **DM7.1 checkpoint approved (2026-12-08, `agent_prompt_6.md`):** independent float recomputation verified all 11 new features within `2.2e-10` relative error and confirmed null patterns (including exact `Decimal` zero-`pstdev` nulls) across every pre-`2025-09-01` row on both swaps. Pinned Schema Version 2 dataset SHA-256 pairs (`manifest.json` / `dataset.parquet`): `1h` `4d55edb43633ff2bdb9a60926100b85b90952541ad3d20b7f897b95f926ee5c8` / `b4fc0cfea52d34fc7c5e345061bdfcd556b3d35c28d8ef4084137cfd928e6716`; `4h` `e8d0de5796630c428478612561ca7148a9b30f4de85f71f8c251ff50c712e4bc` / `53200245c44ff9e14e0dbd8da9bb3bb9b14635f03fde20265b58455dc3edd39a`; `8h` `1158eed63d79882ace2bbe6d57188ca82ff6d0db093e6a8bb2de93bdcfe9fe4c` / `4af862520b3c0e3e924c226f677a013c9ba740f6ae52c5ca7792c9007be03505`.
 
+## DM7.2 Schema Version 2 multi-horizon direction-model checkpoint (2026-12-08)
+
+Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md` (`85cdb26`), committed the `DM7.2` test suite first in a separate commit (`18293b6`), and implemented `DM7.2` in `src/okx_lab/direction_model/` (`0613d3a`). Verified `preflight` across all three v2 datasets (`83,558` rows each) and executed network-blocked primary (`2026-12-08T05:27:11.998Z` to `2026-12-08T05:57:37.749Z`) and offline replay (`2026-12-08T05:57:37.780Z` to `2026-12-08T06:30:39.642Z`) runs at `code_revision = 0613d3a...` referencing `strategy_evaluation_spec_commit = a7a36cf2be467ec031514c0340516ac372d56eec`:
+
+- **`1h` v2 (`runs/stage-1/direction-model-v2-1h{,-replay}`, primary == replay):** `manifest.json` `74280c9b8dcdcf227cfa226bc6eca78245dabe5af269134caac3eb829df94fb0`, `development.parquet` `fc3adc047e62b4710ac500e2b9c31b288a91a44cddda464db81682922b55459c`, `holdout.parquet` `27f0725f1d2174ace29846f1b0fa17ce32da4b68f4ae1406df82bf172294b543`.
+- **`4h` v2 (`runs/stage-1/direction-model-v2-4h{,-replay}`, primary == replay):** `manifest.json` `dd6e5527763c882016187c953ba555c82eba6ca0a5fa7016e287867c95a0ce80`, `development.parquet` `2b2ffc2a82bc72479dc1b6de84b62160cd98f2965aaca05b6bd546bd48497d98`, `holdout.parquet` `dae60637cda125e063b32fbd554f0a68e2ce8009bc7a4077b794961e665e2966`.
+- **`8h` v2 (`runs/stage-1/direction-model-v2-8h{,-replay}`, primary == replay):** `manifest.json` `8697f42567ac0890b9c5a76e87081faf776b35da13d0aad2ab58144ec4eb7935`, `development.parquet` `3b91632053147eaf1a0dd1bc430295d0adf215e66fac67b33c3f965b6c832294`, `holdout.parquet` `af23b5b2f6dfce6d62f63a039478cd360a69bde5f3791cdf2f79c3e1731ca45c`.
+- **Fits, purge parity, schemas and anti-snooping:** each horizon completed `68/68` fits (`0` failed; `3` Round 3 configurations, `204` fits total) using the exact 23 ordered v2 features and unchanged CatBoost 1.2.8 parameters (`random_seed = 20261206`). Fold-by-fold `purged_rows` (`25` for `1h`, `28` for `4h`, `32` for `8h`), `training_rows` (`17,506..29,938` / `30,682..41,626` for `1h`; `17,500..29,932` / `30,676..41,620` for `4h`; `17,492..29,924` / `30,668..41,612` for `8h`), `prediction_rows` (`26,352` development = `13,176`/swap; `22,120` holdout = `11,060`/swap) and `training_label_end_max` matched the frozen v1 runs across all `68` fits per horizon. Every `holdout.parquet` contains the 10 label-free columns only (`label`, `label_status` and `forward_return` absent; zero holdout outcomes read). Under the Round 3 anti-snooping rule, `development_diagnostics.json` was suppressed (`development_diagnostics = null`), and zero feature importances, SHAP values, classification metrics or PnL numbers were computed or inspected.
+- **Integrity:** all 23 protected artifact directory/file trees (including the six v2 dataset directories) matched their pre-run SHA-256 digests. Suite passed `156 passed, 4 skipped` by default and `160 passed, 0 skipped` with `OKX_DATASET_CHECKPOINT=1`.
+
 ## Next step
 
-Implement `DM7.2` (tests in a separate commit first, then implementation, then `preflight` and network-blocked primary + offline replay runs for `runs/stage-1/direction-model-v2-{1h,4h,8h}`, without computing or reporting feature importances or development classification metrics) and STOP at the `DM7.2` checkpoint.
+STOP at the `DM7.2` checkpoint and await review and pinning approval of the three `direction-model-v2-{1h,4h,8h}` prediction artifacts before starting `DM7.3` (Round 3 development evaluation). Holdout remains unscored.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
