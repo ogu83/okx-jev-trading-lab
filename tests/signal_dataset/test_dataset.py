@@ -12,9 +12,17 @@ import pytest
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from okx_lab.signal_dataset.dataset import APPROVED_HORIZONS, assemble_table, block_network, publish_dataset
-from okx_lab.signal_dataset.features import FEATURE_ALLOWLIST, build_features
-from okx_lab.signal_dataset.inputs import HOUR, INSTRUMENTS, Hour, Inputs, load_snapshot
+from okx_lab.signal_dataset.dataset import (
+    APPROVED_HORIZONS,
+    APPROVED_SCHEMA_VERSIONS,
+    SCHEMA,
+    SCHEMA_V2,
+    assemble_table,
+    block_network,
+    publish_dataset,
+)
+from okx_lab.signal_dataset.features import FEATURE_ALLOWLIST, FEATURE_ALLOWLIST_V2, build_features
+from okx_lab.signal_dataset.inputs import Funding, HOUR, INSTRUMENTS, Hour, Inputs, load_snapshot
 from okx_lab.signal_dataset.labels import build_labels
 
 
@@ -67,6 +75,59 @@ def test_publish_dataset_rejects_unapproved_horizons(tmp_path: Path, horizon):
     snapshot.mkdir()
     with pytest.raises(ValueError, match="Approved Stage 1 dataset horizons"):
         publish_dataset(snapshot, horizon, tmp_path / "out")
+
+
+@pytest.mark.parametrize("schema_version", [0, 3, -1, True, "2"])
+def test_publish_dataset_rejects_unapproved_schema_versions(tmp_path: Path, schema_version):
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    with pytest.raises(ValueError, match="Approved Stage 1 dataset schema versions"):
+        publish_dataset(snapshot, 1, tmp_path / "out", schema_version=schema_version)
+
+
+def test_v2_table_preserves_exact_first_12_features_and_labels_against_v1():
+    assert APPROVED_SCHEMA_VERSIONS == (1, 2)
+    start = datetime(2022, 3, 1, tzinfo=UTC)
+    hours = {
+        inst: tuple(
+            Hour(
+                inst,
+                start + i * HOUR,
+                masked=(i == 90),
+                ohlc=(Decimal(1000 + i), Decimal(1006 + i), Decimal(997 + i), Decimal(1002 + (i % 5) * 3)),
+                volume_usdt=Decimal(50_000 + 100 * i),
+            )
+            for i in range(185)
+        )
+        for inst in INSTRUMENTS
+    }
+    funding = {
+        inst: tuple(
+            Funding(start + (8 * k) * HOUR, Decimal("0.0001") * Decimal((k % 7) - 3))
+            for k in range(24)
+        )
+        for inst in INSTRUMENTS
+    }
+    inputs = Inputs(hours, funding, {}, "", dict.fromkeys(INSTRUMENTS, ()))
+    v1_cols = [field.name for field in SCHEMA]
+    expected_v2_cols = [
+        "inst_id",
+        "bar_open_utc",
+        "decision_utc",
+        *FEATURE_ALLOWLIST_V2,
+        "label_end_utc",
+        "label_status",
+        "label",
+        "forward_return",
+    ]
+    assert [field.name for field in SCHEMA_V2] == expected_v2_cols
+
+    for horizon in (1, 4, 8):
+        t_v1 = assemble_table(inputs, horizon, schema_version=1)
+        t_v2 = assemble_table(inputs, horizon, schema_version=2)
+        assert t_v1.schema == SCHEMA
+        assert t_v2.schema == SCHEMA_V2
+        assert t_v2.select(v1_cols).equals(t_v1)
 
 
 def test_offline_build_blocks_socket_connections_and_restores_afterward(tmp_path: Path, monkeypatch):
@@ -213,3 +274,62 @@ def test_real_dm6_multi_horizon_builds_and_1h_parity():
             )
             assert row["forward_return"] == (float(target.forward_return) if target.forward_return is not None else None)
         assert not expected
+
+
+def test_real_dm7_v2_multi_horizon_builds_and_v1_column_identity():
+    if os.environ.get("OKX_DATASET_CHECKPOINT") != "1":
+        pytest.skip("Set OKX_DATASET_CHECKPOINT=1 after building offline datasets")
+    v2_1h = Path("runs/stage-1/signal-dataset-v2-1h")
+    if not v2_1h.exists():
+        pytest.skip("Set up DM7.1 Schema Version 2 builds before running v2 parity check")
+
+    v1_dirs = {
+        1: Path("runs/stage-1/signal-dataset"),
+        4: Path("runs/stage-1/signal-dataset-4h"),
+        8: Path("runs/stage-1/signal-dataset-8h"),
+    }
+    v1_cols = [field.name for field in SCHEMA]
+    v2_key_and_features = ["inst_id", "bar_open_utc", "decision_utc", *FEATURE_ALLOWLIST_V2]
+    base_v2_projection = None
+
+    for horizon in (1, 4, 8):
+        primary = Path(f"runs/stage-1/signal-dataset-v2-{horizon}h")
+        replay = Path(f"runs/stage-1/signal-dataset-v2-{horizon}h-replay")
+        p_bytes = (primary / "dataset.parquet").read_bytes()
+        m_bytes = (primary / "manifest.json").read_bytes()
+        assert p_bytes == (replay / "dataset.parquet").read_bytes()
+        assert m_bytes == (replay / "manifest.json").read_bytes()
+        manifest = json.loads(m_bytes)
+        assert manifest["schema_version"] == 2
+        assert manifest["horizon_hours"] == horizon
+        assert tuple(manifest["feature_allowlist"]) == FEATURE_ALLOWLIST_V2
+        assert hashlib.sha256(p_bytes).hexdigest() == manifest["dataset_file_sha256"]
+
+        t_v2 = pq.read_table(primary / "dataset.parquet")
+        t_v1 = pq.read_table(v1_dirs[horizon] / "dataset.parquet")
+        assert t_v2.schema == SCHEMA_V2
+        assert t_v2.select(v1_cols).equals(t_v1)
+
+        proj = t_v2.select(v2_key_and_features)
+        if base_v2_projection is None:
+            base_v2_projection = proj
+        else:
+            assert proj.equals(base_v2_projection)
+
+    inputs = load_snapshot(Path("data/okx/snapshots/stage-0-first"))
+    rows_1h = pq.read_table(v2_1h / "dataset.parquet").to_pylist()
+    by_decision = {(row["inst_id"], row["decision_utc"]): row for row in rows_1h}
+    decisions = sorted({row["decision_utc"] for row in rows_1h})
+    sampled = Random(20261206).sample(decisions, 200)
+    incident = datetime(2022, 12, 18, tzinfo=UTC)
+    cutoffs = sorted(set(sampled) | {incident + n * HOUR for n in (8, 18, 19, 20, 21)})
+    for cutoff in cutoffs:
+        truncated = replace(
+            inputs,
+            hours={inst: tuple(bar for bar in bars if bar.decision_utc <= cutoff) for inst, bars in inputs.hours.items()},
+            funding={inst: tuple(ev for ev in evs if ev.settlement_time <= cutoff) for inst, evs in inputs.funding.items()},
+        )
+        rebuilt = build_features(truncated, decision_utc=cutoff, schema_version=2)
+        for inst in INSTRUMENTS:
+            expected = {name: by_decision[inst, cutoff][name] for name in FEATURE_ALLOWLIST_V2}
+            assert rebuilt[inst][cutoff] == expected, (inst, cutoff)

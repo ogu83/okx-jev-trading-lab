@@ -12,7 +12,13 @@ from tempfile import TemporaryDirectory
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from .features import FEATURE_ALLOWLIST, build_features
+from .features import (
+    APPROVED_SCHEMA_VERSIONS,
+    FEATURE_ALLOWLIST,
+    FEATURE_ALLOWLIST_V2,
+    build_features,
+    feature_allowlist_for_version,
+)
 from .inputs import SNAPSHOT_ID, Inputs, load_snapshot
 from .labels import LABEL_COSTS, build_labels
 
@@ -25,17 +31,51 @@ LOOKBACK_HOURS = {
     "other_swap_return_1h": 1, "other_swap_return_24h": 24,
     "hour_of_day_utc": 0, "day_of_week_utc": 0, "last_realized_funding_rate": None,
 }
+LOOKBACK_HOURS_V2 = {
+    **LOOKBACK_HOURS,
+    "funding_rate_mean_3": None,
+    "funding_rate_mean_21": None,
+    "funding_rate_change_1": None,
+    "funding_rate_zscore_21": None,
+    "return_72h": 72,
+    "return_168h": 168,
+    "close_position_168h": 167,
+    "realized_volatility_168h": 168,
+    "volatility_ratio_24h_168h": 168,
+    "other_swap_return_4h": 4,
+    "return_spread_24h": 24,
+}
+FUNDING_LOOKBACK_SETTLEMENTS_V2 = {
+    "last_realized_funding_rate": 1,
+    "funding_rate_mean_3": 3,
+    "funding_rate_mean_21": 21,
+    "funding_rate_change_1": 2,
+    "funding_rate_zscore_21": 21,
+}
 TIMESTAMP = pa.timestamp("ms", tz="UTC")
-SCHEMA = pa.schema([
-    ("inst_id", pa.string()), ("bar_open_utc", TIMESTAMP), ("decision_utc", TIMESTAMP),
-    *((name, pa.int8() if name in CALENDAR else pa.float64()) for name in FEATURE_ALLOWLIST),
-    ("label_end_utc", TIMESTAMP), ("label_status", pa.string()), ("label", pa.string()),
-    ("forward_return", pa.float64()),
-])
 
 
-def assemble_table(inputs: Inputs, horizon_hours: int) -> pa.Table:
-    features = build_features(inputs)
+def _make_schema(allowlist: tuple[str, ...]) -> pa.Schema:
+    return pa.schema([
+        ("inst_id", pa.string()), ("bar_open_utc", TIMESTAMP), ("decision_utc", TIMESTAMP),
+        *((name, pa.int8() if name in CALENDAR else pa.float64()) for name in allowlist),
+        ("label_end_utc", TIMESTAMP), ("label_status", pa.string()), ("label", pa.string()),
+        ("forward_return", pa.float64()),
+    ])
+
+
+SCHEMA = _make_schema(FEATURE_ALLOWLIST)
+SCHEMA_V2 = _make_schema(FEATURE_ALLOWLIST_V2)
+
+
+def schema_for_version(schema_version: int) -> pa.Schema:
+    feature_allowlist_for_version(schema_version)
+    return SCHEMA if schema_version == 1 else SCHEMA_V2
+
+
+def assemble_table(inputs: Inputs, horizon_hours: int, *, schema_version: int = 1) -> pa.Table:
+    schema = schema_for_version(schema_version)
+    features = build_features(inputs, schema_version=schema_version)
     rows = []
     for inst, hours in sorted(inputs.hours.items()):
         labels = build_labels(hours, horizon_hours, max(hour.decision_utc for hour in hours))
@@ -51,7 +91,7 @@ def assemble_table(inputs: Inputs, horizon_hours: int) -> pa.Table:
                 "label": target.label,
                 "forward_return": float(target.forward_return) if target.forward_return is not None else None,
             })
-    return pa.Table.from_pylist(rows, schema=SCHEMA)
+    return pa.Table.from_pylist(rows, schema=schema)
 
 
 @contextmanager
@@ -73,16 +113,20 @@ def block_network():
         socket.create_connection = original_create
 
 
-def publish_dataset(snapshot: Path, horizon_hours: int, output: Path) -> Path:
+def publish_dataset(
+    snapshot: Path, horizon_hours: int, output: Path, *, schema_version: int = SCHEMA_VERSION
+) -> Path:
     if type(horizon_hours) is not int or horizon_hours not in APPROVED_HORIZONS:
         raise ValueError(f"Approved Stage 1 dataset horizons are {APPROVED_HORIZONS}")
+    allowlist = feature_allowlist_for_version(schema_version)
+    lookbacks = LOOKBACK_HOURS if schema_version == 1 else LOOKBACK_HOURS_V2
     if output.resolve().is_relative_to(snapshot.resolve()):
         raise ValueError("Dataset output must be outside the source snapshot")
     if output.exists():
         raise FileExistsError(f"Dataset output already exists: {output}")
     with block_network():
         inputs = load_snapshot(snapshot)
-        table = assemble_table(inputs, horizon_hours)
+        table = assemble_table(inputs, horizon_hours, schema_version=schema_version)
         counts = {}
         for inst in sorted(inputs.hours):
             rows = table.filter(pa.compute.equal(table["inst_id"], inst))
@@ -98,10 +142,10 @@ def publish_dataset(snapshot: Path, horizon_hours: int, output: Path) -> Path:
             parquet = directory / "dataset.parquet"
             pq.write_table(table, parquet, compression="zstd")
             manifest = {
-                "schema_version": SCHEMA_VERSION, "source_snapshot_id": SNAPSHOT_ID,
+                "schema_version": schema_version, "source_snapshot_id": SNAPSHOT_ID,
                 "input_file_sha256": inputs.input_file_sha256,
                 "outage_list_canonical_sha256": inputs.outage_list_canonical_sha256,
-                "feature_allowlist": FEATURE_ALLOWLIST, "lookback_hours": LOOKBACK_HOURS,
+                "feature_allowlist": allowlist, "lookback_hours": lookbacks,
                 "funding_availability": "actual settlement_time strictly before decision_utc",
                 "decision_time": "bar_open_utc + 1 hour", "horizon_hours": horizon_hours,
                 "label_end_time": "decision_utc + horizon_hours",
@@ -113,6 +157,8 @@ def publish_dataset(snapshot: Path, horizon_hours: int, output: Path) -> Path:
                 "row_count": table.num_rows, "informational_label_counts": counts,
                 "dataset_file_sha256": hashlib.sha256(parquet.read_bytes()).hexdigest(),
             }
+            if schema_version == 2:
+                manifest["funding_lookback_settlements"] = FUNDING_LOOKBACK_SETTLEMENTS_V2
             (directory / "manifest.json").write_bytes((json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode())
             directory.rename(output)
     return output / "manifest.json"
