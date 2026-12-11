@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-11)
-**Stage 1b stopped at the ML2 synthetic checkpoint.** Oguz approved the [Stage 1b pre-registration](SPEC-meta-labeling.md) with the relative cut-off amendment on 2026-12-11. ML1 and ML2 are implemented and verified on synthetic fixtures. Stage 1 remains `FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. See [Stage 1 closeout](docs/stage-1-closeout.md) and [lessons learned](docs/lessons-learned.md).
+**Stage 1b ML3 and ML4 synthetic checkpoint.** Prompt 13 approved ML1 and ML2 and authorized the next two synthetic slices. Stage 1 remains `FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. See [approved Stage 1b spec](SPEC-meta-labeling.md) and [Stage 1 closeout](docs/stage-1-closeout.md).
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -168,7 +168,7 @@ Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md
 
 ## Next step
 
-Await `docs/coding_task/agent_prompt_13.md` for review of the ML2 synthetic checkpoint before starting ML3.
+Complete ML3 and ML4 on synthetic fixtures, then stop for review before ML5.
 
 ## DM7.3 final development strategy evaluation (2026-12-11)
 
@@ -201,3 +201,4 @@ Await `docs/coding_task/agent_prompt_13.md` for review of the ML2 synthetic chec
 - **Approved by Oguz in chat on 2026-12-11.** The amendment uses the exact post-purge training base rate `b = n_tp / n_train` plus `delta in {0.00, 0.05, 0.10}`, with inclusive exact comparison, per-fit manifest counts and base rate, and higher `delta` as the first tie-break. The grid stays at 12 cells.
 - **ML1 implementation.** Tests in `8524347` preceded the phase-scoped loader and primary rules in `cb8b98a`. The focused suite passed all 16 synthetic cases for pinned provenance, the development wall, v2 feature order, both rules and future perturbations. Default full suite: `175 passed, 4 skipped`.
 - **ML2 implementation.** Tests in `cdcd927` preceded the shared barrier resolver in `6e88339`. The focused ML1/ML2 suite passed 45 synthetic cases covering all fills, actual label end, hold limits, masks and the phase wall. Default full suite: `204 passed, 4 skipped`. No real snapshot series or holdout files were opened. No model was fitted. See `docs/coding_task/agent_result_12.md`.
+- **ML3 implementation.** Reviewer prompt 13 approved ML2. Test commit `f9d4e87` covers one-pass feature parity, the frozen binary model, actual label-end purge, exact relative cut-off and missing-class refusal. The focused synthetic suite passed all 57 tests. The default full suite is the next check.

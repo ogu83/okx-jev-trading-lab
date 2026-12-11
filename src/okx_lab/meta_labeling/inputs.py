@@ -115,6 +115,16 @@ def load_development_inputs(snapshot_dir: Path, *, through_utc: datetime = HOLDO
     return Inputs(hours, funding, digests, outage_digest, missing)
 
 
+def build_development_features(inputs: Inputs) -> dict[str, dict[datetime, dict[str, float | int | None]]]:
+    """Build the v2 table in one pass over an already scoped input slice."""
+    if (any(hour.decision_utc > HOLDOUT_START for hours in inputs.hours.values() for hour in hours)
+            or any(event.settlement_time > HOLDOUT_START for events in inputs.funding.values() for event in events)):
+        raise ValueError("Feature inputs exceed the development wall")
+    rows = build_features(inputs, schema_version=2)
+    return {inst: {stamp: row for stamp, row in values.items() if stamp < HOLDOUT_START}
+            for inst, values in rows.items()}
+
+
 def features_at(inputs: Inputs, *, decision_utc: datetime) -> dict[str, dict[str, float | int | None]]:
     """Compute a decision row with only closed bars and prior funding available."""
     if not TRAIN_START < decision_utc < HOLDOUT_START:
