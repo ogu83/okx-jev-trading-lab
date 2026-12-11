@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-11)
-**Stage 1b ML1 and ML2.** Oguz reopened the project on 2026-12-11 for direction B (meta-labeling), as recorded in `agent_prompt_11.md`. Oguz approved the [Stage 1b pre-registration](SPEC-meta-labeling.md) with the relative cut-off amendment on 2026-12-11. This checkpoint uses synthetic fixtures. Stage 1 remains `FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. See [Stage 1 closeout](docs/stage-1-closeout.md) and [lessons learned](docs/lessons-learned.md).
+**Stage 1b stopped at the ML2 synthetic checkpoint.** Oguz approved the [Stage 1b pre-registration](SPEC-meta-labeling.md) with the relative cut-off amendment on 2026-12-11. ML1 and ML2 are implemented and verified on synthetic fixtures. Stage 1 remains `FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. See [Stage 1 closeout](docs/stage-1-closeout.md) and [lessons learned](docs/lessons-learned.md).
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -168,7 +168,7 @@ Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md
 
 ## Next step
 
-Implement ML1 and ML2 tests first on synthetic fixtures and stop for review before ML3.
+Await `docs/coding_task/agent_prompt_13.md` for review of the ML2 synthetic checkpoint before starting ML3.
 
 ## DM7.3 final development strategy evaluation (2026-12-11)
 
@@ -200,4 +200,4 @@ Implement ML1 and ML2 tests first on synthetic fixtures and stop for review befo
 - The specification and plan were prepared without opening market or holdout artifacts or computing results. No code or tests were written, and no datasets or runs were produced. The draft was subsequently reviewed in `agent_prompt_12.md`.
 - **Approved by Oguz in chat on 2026-12-11.** The amendment uses the exact post-purge training base rate `b = n_tp / n_train` plus `delta in {0.00, 0.05, 0.10}`, with inclusive exact comparison, per-fit manifest counts and base rate, and higher `delta` as the first tie-break. The grid stays at 12 cells.
 - **ML1 implementation.** Tests in `8524347` preceded the phase-scoped loader and primary rules in `cb8b98a`. The focused suite passed all 16 synthetic cases for pinned provenance, the development wall, v2 feature order, both rules and future perturbations. Default full suite: `175 passed, 4 skipped`.
-- **ML2 implementation.** Tests in `cdcd927` preceded the shared barrier resolver. The focused ML1/ML2 suite passed 45 synthetic cases covering all fills, actual label end, hold limits, masks and the phase wall. The default full suite is the next check.
+- **ML2 implementation.** Tests in `cdcd927` preceded the shared barrier resolver in `6e88339`. The focused ML1/ML2 suite passed 45 synthetic cases covering all fills, actual label end, hold limits, masks and the phase wall. Default full suite: `204 passed, 4 skipped`. No real snapshot series or holdout files were opened. No model was fitted. See `docs/coding_task/agent_result_12.md`.
