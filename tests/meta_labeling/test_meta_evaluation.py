@@ -13,8 +13,9 @@ from okx_lab.meta_labeling.evaluation import (
 )
 from okx_lab.meta_labeling.model import DELTAS, Opportunity, Prediction, PredictionRun
 from okx_lab.strategy_evaluation.benchmarks import (
-    PREDECLARED_SEEDS, coin_flip_directions, evaluate_buy_and_hold, evaluate_coin_flip,
+    PREDECLARED_SEEDS, coin_flip_directions, evaluate_coin_flip,
 )
+from okx_lab.strategy_evaluation.metrics import hourly_mtm_equity_curve
 from okx_lab.signal_dataset.inputs import HOUR, Funding, Hour, Inputs
 
 INST = INSTRUMENTS[0]
@@ -71,7 +72,10 @@ def test_independent_primary_book_frees_different_filtered_entry_and_mtm():
     assert [trade.net_bp for trade in filtered] == [1234, -1264, 1236]
     stats = summarize(filtered, market, INST)
     assert stats.total_net_bp == 1206
-    assert stats.max_drawdown_bp == 1257
+    assert hourly_mtm_equity_curve(filtered, market, inst_id=INST)[:7] == (
+        0, 0, -7, 1227, -30, -37, 1206,
+    )
+    assert stats.max_drawdown_bp == 1264
     assert stats.profit_factor == (Fraction(2470, 1264), False)
 
 
