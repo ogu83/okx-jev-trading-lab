@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-11)
-**Stage 1b ML5 Round 1 authorized.** The reviewer approved ML3 and ML4 in `agent_prompt_14.md`. Stage 1 remains `FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. See [approved Stage 1b spec](SPEC-meta-labeling.md) and [Stage 1 closeout](docs/stage-1-closeout.md).
+**Stage 1b closed as FAIL.** Round 1 returned `ROUND_FAIL`. Oguz closed development after one of two possible rounds. The holdout remains sealed and unscored. See the [Stage 1b closeout](docs/stage-1b-closeout.md) and [Stage 1 closeout](docs/stage-1-closeout.md).
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -168,7 +168,7 @@ Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md
 
 ## Next step
 
-Complete one offline ML5 preflight, Round 1 primary and sequential replay. If an attempt fails before publishing a report, preserve its claim, any failed-fit audit, and the log. Await reviewer and Oguz's decision without rerunning.
+Stage 1b is closed. Stage 1b Round 2 and ML6 are closed without runs.
 
 ## DM7.3 final development strategy evaluation (2026-12-11)
 
@@ -205,4 +205,6 @@ Complete one offline ML5 preflight, Round 1 primary and sequential replay. If an
 - **One-pass parity and timing.** The v2 table built all 60,000 decision rows across two synthetic 30,000-hour histories in 235.529 seconds. Eight oracle cutoffs took 2.734 seconds and matched all 16 swap rows exactly.
 - **ML4 implementation.** Tests `4a8c622` and `fdbe8eb` preceded variable-exit execution, exact gates and selection, and development CLI claim and replay guards in `dbff11c`. The focused suite passed all 67 tests. Default full suite: `226 passed, 4 skipped`. No real snapshot series or holdout files were opened, and no real-data fitting, preflight or evaluation occurred. See `docs/coding_task/agent_result_13.md`.
 - **ML4 checkpoint approved (2026-12-11).** The reviewer verified strict actual-end purge, exact per-fit base rates, stage gates and tie-breaks, separate primary book, and stable replay and refusal paths. Independent default suite: `226 passed, 4 skipped`. ML5 is authorized for one primary with a sequential replay. Preserve claims and failure logs for any failed attempt and stop for review. A published performance report is final.
-- **ML5 report preparation.** Test commit `7493632` preceded `ee99456`, which adds gross PF, funding and the four exit counts to the saved development report from the same executed trades. The full suite passed with `227 passed, 4 skipped`. The sequential local runner is ready. No real evaluation has been launched.
+- **ML5 report preparation.** Test commit `7493632` preceded `ee99456`, which adds gross PF, funding and the four exit counts to the saved development report from the same executed trades. The full suite passed with `227 passed, 4 skipped`. The sequential local runner was ready at that checkpoint.
+- **ML5 Round 1 result (2026-12-11).** The offline preflight and one primary plus sequential replay succeeded at code `eaf0345` and spec `0140b78`. Byte-identical reports have SHA-256 `1921cbd322053d5d1c49535c8c1f2814db47dbdebc697e5a5d73a00d39dee793`. All 31 protected paths matched before and after and on the closeout rehash. The default suite passed with 227 tests and 4 skips.
+- **Closeout (2026-12-11).** All 12 cells qualified. The selected `momentum_24h / symmetric_24h / delta 0.10` led with mean swap net PF 0.839647. BTC had net PF 0.602492 and missed all four gates. ETH had net PF 1.076802 and passed the funded buy-and-hold and primary-alone gates. `eligibility_status = "ROUND_FAIL"`. Oguz closed Stage 1b as FAIL after Round 1. The holdout remains sealed and unscored. See the [Stage 1b closeout](docs/stage-1b-closeout.md) and local `docs/coding_task/agent_result_14.md`.

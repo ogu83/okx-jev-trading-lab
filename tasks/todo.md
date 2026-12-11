@@ -1,6 +1,6 @@
 # Project tasks
 
-Stage 1b reopened on 2026-12-11. Oguz approved the spec with the relative cut-off amendment. ML1 and ML2 are authorized on synthetic fixtures. See [Stage 1b tasks](#stage-1b-meta-labeling-tasks).
+Stage 1b closed as FAIL on 2026-12-11 after Round 1. The holdout remains sealed and unscored. See the [Stage 1b closeout](../docs/stage-1b-closeout.md).
 
 ## Prior project stop on 2026-12-11
 
@@ -283,16 +283,17 @@ None. Project stopped by Oguz on 2026-12-11.
 
 ## Stage 1b meta-labeling tasks
 
-**Approved with amendment.** Oguz approved the [spec](../SPEC-meta-labeling.md) in chat on 2026-12-11. Implement ML1 and ML2 on synthetic fixtures, then stop for review. Each slice starts with synthetic tests in a separate commit. [Slice plan](plan.md#stage-1b-meta-labeling-plan)
+**Approved with amendment.** Oguz approved the [spec](../SPEC-meta-labeling.md) in chat on 2026-12-11. ML1 through ML4 used synthetic fixtures and separate test commits. ML5 ran once offline with a sequential replay. [Slice plan](plan.md#stage-1b-meta-labeling-plan)
 
 - [x] Draft the pre-registration and plan without inspecting data or computing outcomes.
 - [x] **ML1.** Test phase-scoped snapshot inputs, pinned provenance, ordered v2 features and both deterministic primary rules. Implemented and verified on synthetic fixtures (`8524347` then `cb8b98a`). Default suite: `175 passed, 4 skipped`.
-- [x] **ML2.** Test then implement the shared triple-barrier resolver and labels, including actual label end, conservative touch and gap handling, deadline, mask and wall cases (`cdcd927` then `6e88339`). Default suite: `204 passed, 4 skipped`. **Checkpoint:** fixture-only review of every exit path pending.
+- [x] **ML2.** Test then implement the shared triple-barrier resolver and labels, including actual label end, conservative touch and gap handling, deadline, mask and wall cases (`cdcd927` then `6e88339`). Default suite: `204 passed, 4 skipped`. **Checkpoint approved** in `agent_prompt_13.md`.
 - [x] **ML3.** Implemented one-pass v2 features and verified oracle parity, binary walk-forward fits, fixed parameters, strict actual-end purge, class mapping, per-fit `n_tp`, `n_train` and rational `b` (`f9d4e87` then `6f6a531`). Default suite: `216 passed, 4 skipped`.
 - [x] **ML4.** Implemented variable-exit accounting, independent unfiltered primary, fixed-price coin flips, exact selection and per-swap gates, and verified relative cut-off decisions and CLI refusals (`4a8c622` and `fdbe8eb` then `dbff11c`). **Checkpoint approved** in `agent_prompt_14.md`, with `226 passed, 4 skipped` independently reproduced.
-- [ ] **ML5.** Test the round guard and provenance failures first. From the approved frozen spec and clean code, run development preflight and one 12-cell primary plus one offline replay. **Depends on** approved ML3 and ML4 checkpoints. **STOP** at the development review. Round 2 requires a written diagnosis, a committed amendment and separate chat approval.
-- [ ] **ML6.** Test approval and digest validation, shared exclusive claim and interruption behavior first on synthetic fixtures. After authorization, claim and evaluate one frozen holdout cell. **Depends on** reviewed `ELIGIBLE` development verdict and separate explicit holdout authorization from Oguz.
+- [x] **ML5.** Verified the round guard and provenance failures on synthetic inputs. Offline preflight, one primary and one sequential replay completed. The reports matched byte for byte. Round 1 returned `ROUND_FAIL`. The [closeout](../docs/stage-1b-closeout.md) records the selected cell and gates.
+- **Round 2 closed.** One of two possible development rounds was used.
+- **ML6 closed.** Round 1 failed the development gates. The holdout stays sealed and unscored.
 
 **Next step**
 
-Run ML5 once offline with a sequential replay. Preserve any failed claim, audit and log for review rather than retrying.
+Stage 1b is closed.
