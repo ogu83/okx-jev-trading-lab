@@ -118,13 +118,22 @@ def test_missing_unmasked_bar_fails_validation(bars):
         resolve(1, bars)
 
 
-@pytest.mark.parametrize("volatility", [None, 0.0, -0.1, 0.5, float("inf"), float("nan")])
+@pytest.mark.parametrize(
+    "volatility", [None, 0.0, -0.1, 0.5, float("inf"), float("nan")],
+    ids=["missing", "exclusive-zero", "negative", "exclusive-half", "infinite", "nan"],
+)
 def test_unavailable_volatility_abstains_before_forward_lookup(volatility):
     assert resolve(1, [], volatility=volatility) is None
 
 
 def test_masked_entry_abstains_before_forward_lookup():
     assert resolve(1, [], entry=bar(-1, masked=True)) is None
+
+
+@pytest.mark.parametrize("side", [0, 2, -2])
+def test_invalid_primary_side_raises(side):
+    with pytest.raises(ValueError, match="Primary side"):
+        resolve(side, [])
 
 
 def test_longer_registered_deadline_stays_open_after_the_eight_hour_limit():
