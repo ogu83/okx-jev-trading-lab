@@ -1,10 +1,10 @@
 # OKX Jev Trading Lab
 
-## Status as of 2026-12-11
+## Stopped 2026-12-11
 
-**Stage 1b closed as FAIL after one development round.** Stage 1 remains FAIL (development budget 3/3 exhausted). The holdout remains sealed and unscored.
+**Stage 1 FAIL and Stage 1b FAIL.** The holdout remains sealed and unscored.
 
-[Stage 1b closeout](docs/stage-1b-closeout.md) | [Stage 1b spec](SPEC-meta-labeling.md) | [Stage 1 closeout](docs/stage-1-closeout.md) | [Lessons learned](docs/lessons-learned.md)
+[Stage 1b closeout](docs/stage-1b-closeout.md) | [Stage 1b spec](SPEC-meta-labeling.md) | [Stage 1 closeout](docs/stage-1-closeout.md) | [Stage 1b lessons learned](docs/lessons-learned.md#stage-1b-meta-labeling)
 
 Research lab for a trading strategy on OKX USDT perpetual swaps (BTC-USDT-SWAP, ETH-USDT-SWAP). A CatBoost model predicts the trade direction. Jev (TypeSafe AI System One) is planned as a regime and news gate, never as the direction oracle. The project moves through staged gates, and no real money is at risk until every earlier gate passes.
 

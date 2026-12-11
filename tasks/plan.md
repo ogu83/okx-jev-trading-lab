@@ -157,7 +157,7 @@ DM6.3 and DM6.4 use synthetic fixtures only and can be developed alongside DM6.1
 
 ## Stage 1b meta-labeling plan
 
-**Approved by Oguz in chat on 2026-12-11, with the relative cut-off amendment. ML1 and ML2 are authorized now.** Complete each slice tests first, in a separate test commit before implementation. Follow the [approved meta-labeling spec](../SPEC-meta-labeling.md). Development work stays offline and the holdout remains sealed until ML6 is separately authorized.
+**Stage 1b closed FAIL on 2026-12-11.** Oguz approved the [meta-labeling spec](../SPEC-meta-labeling.md) with the relative cut-off amendment and initially authorized ML1 and ML2. The plan called for tests in separate commits before implementation, offline development and separate authorization for ML6. The holdout remains sealed and unscored.
 
 | Order | Slice | Depends on | Review evidence and checkpoint |
 | --- | --- | --- | --- |
@@ -165,7 +165,9 @@ DM6.3 and DM6.4 use synthetic fixtures only and can be developed alongside DM6.1
 | ML2 | Shared triple-barrier resolver and binary labels | ML1 | Synthetic tests for long and short touches, ties, adverse gaps, deadline priority, masked deadlines, halt extension and phase-wall refusal. Verify actual label end and label/exit agreement. **Checkpoint:** review only synthetic outputs before wiring folds. |
 | ML3 | Binary monthly walk-forward model and prediction boundary | Approved ML2 checkpoint | Synthetic tests for fixed parameters, ordered inputs, binary class mapping, strict actual-label-end purge, missing-class failure and exact post-purge base-rate computation. Verify development-only outputs and per-fit `n_tp`, `n_train` and `b` in the manifest. |
 | ML4 | Execution, matched primary baseline and selector | ML2 and ML3 | Synthetic tests for non-overlap, boundary funding, MTM, fixed-interval coin flips, independent primary book and all four gates, exact `Fraction` cut-off comparison, `p*_fold > 1` abstention and higher-`delta` tie-break. Verify phase-scoped CLI and stable reports. **Checkpoint:** approve the synthetic suite and immutable round protocol before real-data preflight. |
-| ML5 | Round 1 development preflight and one-shot grid | Approved ML3 and ML4 checkpoints | Test manifest tamper rejection and the round guard first. Record the spec and code pins, review preflight, then run the approved 12-cell development grid and one byte-identical offline replay. Publish a single performance readout. **STOP for review.** An optional Round 2 needs a written diagnosis, reviewed amendment and separate authorization. |
-| ML6 | One-time holdout claim and frozen-cell scoring | Reviewed `ELIGIBLE` development verdict and Oguz's separate authorization | Test missing approvals, changed pins, concurrent claims, persistent interrupted claims and phase isolation using fixtures before real access. Create the exclusive shared claim and score the single frozen cell once. |
+| ML5 (Done, `ROUND_FAIL`) | Round 1 development preflight and one-shot grid | Approved ML3 and ML4 checkpoints | Test manifest tamper rejection and the round guard first. Record the spec and code pins, review preflight, then run the approved 12-cell development grid and one byte-identical offline replay. Publish a single performance readout. **STOP for review.** An optional Round 2 needs a written diagnosis, reviewed amendment and separate authorization. |
+| ML6 (Cancelled) | One-time holdout claim and frozen-cell scoring | Reviewed `ELIGIBLE` development verdict and Oguz's separate authorization | Test missing approvals, changed pins, concurrent claims, persistent interrupted claims and phase isolation using fixtures before real access. Create the exclusive shared claim and score the single frozen cell once. |
+
+**Round 2: Cancelled.** Oguz closed Stage 1b after Round 1. The [closeout](../docs/stage-1b-closeout.md) records the outcome.
 
 Use `.\.venv\Scripts\python.exe -m pytest -q tests/meta_labeling` after each implementation slice. Keep Stage 1 artifacts frozen and Stage 1b outputs separate. The [checklist](todo.md#stage-1b-meta-labeling-tasks) records each review gate.

@@ -11,3 +11,7 @@ Oguz stopped the project on 2026-12-11 after **Stage 1 FAIL (development budget 
 **Observations after results.** Some cells below the 200-trade floor showed positive net PnL, and the maker-fee sensitivity showed positive net PnL at the selected Round 3 cell. These post-result observations provide no evidence that either approach would pass the gates. Passive maker fills were unvalidated.
 
 **Holdout.** The holdout remains sealed and unscored. A future project could use it only for a hypothesis pre-registered without inspecting it. The pinned digests and frozen artifact paths are in the [Stage 1 closeout](stage-1-closeout.md).
+
+## Stage 1b (meta-labeling)
+
+The unfiltered momentum rules lost money, with net profit factors (PF) from 0.65 to 0.81. Gross PF was below 1 in 11 of 12 filtered BTC cells. The meta-filter improved net PF over the matched primary in 14 of 24 swap-cells. Every cell fell below 1.2 on both swaps. ETH had the best single-swap result at net PF 1.08 and +1,304 bp over 221 trades, and missed the coin-flip gate at 943 of 1,000. The relative cut-off accounted for training base rates ranging from 0.38 to 0.49. The holdout remains sealed and unscored across both stages and is available for one future pre-registered hypothesis.

@@ -291,8 +291,8 @@ None. Project stopped by Oguz on 2026-12-11.
 - [x] **ML3.** Implemented one-pass v2 features and verified oracle parity, binary walk-forward fits, fixed parameters, strict actual-end purge, class mapping, per-fit `n_tp`, `n_train` and rational `b` (`f9d4e87` then `6f6a531`). Default suite: `216 passed, 4 skipped`.
 - [x] **ML4.** Implemented variable-exit accounting, independent unfiltered primary, fixed-price coin flips, exact selection and per-swap gates, and verified relative cut-off decisions and CLI refusals (`4a8c622` and `fdbe8eb` then `dbff11c`). **Checkpoint approved** in `agent_prompt_14.md`, with `226 passed, 4 skipped` independently reproduced.
 - [x] **ML5.** Verified the round guard and provenance failures on synthetic inputs. Offline preflight, one primary and one sequential replay completed. The reports matched byte for byte. Round 1 returned `ROUND_FAIL`. The [closeout](../docs/stage-1b-closeout.md) records the selected cell and gates.
-- **Round 2 closed.** One of two possible development rounds was used.
-- **ML6 closed.** Round 1 failed the development gates. The holdout stays sealed and unscored.
+- **Round 2: Cancelled.** One of two possible development rounds was used.
+- **ML6: Cancelled.** Round 1 failed the development gates. The holdout stays sealed and unscored.
 
 **Next step**
 

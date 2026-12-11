@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-11)
-**Stage 1b closed as FAIL.** Round 1 returned `ROUND_FAIL`. Oguz closed development after one of two possible rounds. The holdout remains sealed and unscored. See the [Stage 1b closeout](docs/stage-1b-closeout.md) and [Stage 1 closeout](docs/stage-1-closeout.md).
+**Stage 1b closed FAIL (Round 1 `ROUND_FAIL`, Round 2 closed by Oguz on 2026-12-11).** Holdout sealed. See the [Stage 1b closeout](docs/stage-1b-closeout.md) and [Stage 1 closeout](docs/stage-1-closeout.md).
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -168,7 +168,7 @@ Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md
 
 ## Next step
 
-Stage 1b is closed. Stage 1b Round 2 and ML6 are closed without runs.
+None. Waiting for Oguz.
 
 ## DM7.3 final development strategy evaluation (2026-12-11)
 
@@ -206,5 +206,24 @@ Stage 1b is closed. Stage 1b Round 2 and ML6 are closed without runs.
 - **ML4 implementation.** Tests `4a8c622` and `fdbe8eb` preceded variable-exit execution, exact gates and selection, and development CLI claim and replay guards in `dbff11c`. The focused suite passed all 67 tests. Default full suite: `226 passed, 4 skipped`. No real snapshot series or holdout files were opened, and no real-data fitting, preflight or evaluation occurred. See `docs/coding_task/agent_result_13.md`.
 - **ML4 checkpoint approved (2026-12-11).** The reviewer verified strict actual-end purge, exact per-fit base rates, stage gates and tie-breaks, separate primary book, and stable replay and refusal paths. Independent default suite: `226 passed, 4 skipped`. ML5 is authorized for one primary with a sequential replay. Preserve claims and failure logs for any failed attempt and stop for review. A published performance report is final.
 - **ML5 report preparation.** Test commit `7493632` preceded `ee99456`, which adds gross PF, funding and the four exit counts to the saved development report from the same executed trades. The full suite passed with `227 passed, 4 skipped`. The sequential local runner was ready at that checkpoint.
-- **ML5 Round 1 result (2026-12-11).** The offline preflight and one primary plus sequential replay succeeded at code `eaf0345` and spec `0140b78`. Byte-identical reports have SHA-256 `1921cbd322053d5d1c49535c8c1f2814db47dbdebc697e5a5d73a00d39dee793`. All 31 protected paths matched before and after and on the closeout rehash. The default suite passed with 227 tests and 4 skips.
-- **Closeout (2026-12-11).** All 12 cells qualified. The selected `momentum_24h / symmetric_24h / delta 0.10` led with mean swap net PF 0.839647. BTC had net PF 0.602492 and missed all four gates. ETH had net PF 1.076802 and passed the funded buy-and-hold and primary-alone gates. `eligibility_status = "ROUND_FAIL"`. Oguz closed Stage 1b as FAIL after Round 1. The holdout remains sealed and unscored. See the [Stage 1b closeout](docs/stage-1b-closeout.md) and local `docs/coding_task/agent_result_14.md`.
+
+### ML5 Round 1 result and closeout (2026-12-11)
+
+- **Run.** The offline preflight and one primary plus sequential replay succeeded at code `eaf0345` and spec `0140b78`. Byte-identical reports have SHA-256 `1921cbd322053d5d1c49535c8c1f2814db47dbdebc697e5a5d73a00d39dee793`. All 31 protected paths matched before and after and on the closeout rehash. The default suite passed with 227 tests and 4 skips.
+
+| Run | Start UTC | End UTC |
+| --- | --- | --- |
+| Preflight | 16:01:39.921Z | 16:01:52.873Z |
+| Primary | 16:07:42.260Z | 16:47:35.766Z |
+| Replay | 16:47:35.766Z | 17:27:33.794Z |
+
+All 12 cells qualified. The selected `momentum_24h / symmetric_24h / delta 0.10` led with mean swap net PF 0.839647.
+
+| Gate | BTC-USDT-SWAP | ETH-USDT-SWAP |
+| --- | --- | --- |
+| Net PF > 1.20 | FAIL (0.602492) | FAIL (1.076802) |
+| Positive net bp and net/drawdown > funded buy-and-hold | FAIL (-6,029.05 bp, -0.887685 vs 1.148974) | PASS (+1,303.85 bp, 0.417046 vs 0.201959) |
+| At least 951 of 1,000 coin-flip seeds strictly beaten | FAIL (69) | FAIL (943) |
+| Net PF > unfiltered primary | FAIL (0.602492 vs 0.668562) | PASS (1.076802 vs 0.769001) |
+
+**Verdict.** The reviewer verified ML5 in `agent_prompt_15.md` and accepted `eligibility_status = "ROUND_FAIL"`. Oguz closed Stage 1b as FAIL. Round 2 and ML6 are cancelled. The holdout remains sealed and unscored. See the [Stage 1b closeout](docs/stage-1b-closeout.md) and local `docs/coding_task/agent_result_14.md`.
