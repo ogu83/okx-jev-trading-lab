@@ -1,26 +1,30 @@
 # OKX Jev Trading Lab
 
+## Status: stopped 2026-12-11
+
+The project stopped with the verdict **Stage 1 FAIL (development budget 3/3 exhausted)**, and the holdout remains unscored.
+
+[Stage 1 closeout](docs/stage-1-closeout.md) | [Lessons learned](docs/lessons-learned.md)
+
 Research lab for a trading strategy on OKX USDT perpetual swaps (BTC-USDT-SWAP, ETH-USDT-SWAP). A CatBoost model predicts the trade direction. Jev (TypeSafe AI System One) is planned as a regime and news gate, never as the direction oracle. The project moves through staged gates, and no real money is at risk until every earlier gate passes.
 
 See [IDEA.md](IDEA.md) for the motivation and evidence and [SPEC.md](SPEC.md) for the capability map. The module contracts are in the `SPEC-*.md` files.
 
-## Status (2026-12-08)
+## Stage outcomes
 
 | Stage | What | Status |
 |---|---|---|
 | 0. Data | Production candles and realized funding for both swaps from 2022-03 to 2026-12, gap-checked, with an outage mask | **Passed** (snapshot `stage-0-first`) |
-| 1. Model | CatBoost, purged walk-forward CV, net of costs, against buy-and-hold and a coin-flip baseline | **In progress: round 3 of 3** |
-| 2. Engine | Same strategy inside a NautilusTrader backtest; results must match Stage 1 | Not started |
-| 3. Demo | OKX demo trading, A/B test with and without the Jev gate | Not started |
-| 4. Live | Small live allocation, with explicit approval only | Not started |
+| 1. Model | CatBoost, purged walk-forward CV, net of costs, against buy-and-hold and a coin-flip baseline | **Failed** after 3 development rounds |
+| 2. Engine | NautilusTrader backtest of the Stage 1 strategy | Cancelled |
+| 3. Demo | OKX demo trading, A/B test with and without the Jev gate | Cancelled |
+| 4. Live | Small live allocation, with explicit approval only | Cancelled |
 
-**Stage 1 so far.** The development window is 2024-03 to 2025-08, and 2025-09 onward is a holdout that has never been scored.
+The development window ran from 2024-03-01 to 2025-09-01 UTC, exclusive of the end date.
 
 - **Round 1 (`dm5-v1`):** 1h horizon, 12 features. The model shows real directional skill, but its gross edge is smaller than the 14 bp round-trip cost.
 - **Round 2 (`DM6_ROUND_FAIL`):** 1h, 4h and 8h horizons across 5 confidence thresholds. No candidate reached a net profit factor of 1 on both swaps.
-- **Round 3 (DM7):** 23 point-in-time features. Datasets and models are built and verified, and the single development evaluation is pending.
-
-If round 3 fails, Stage 1 fails and the holdout is never scored.
+- **Round 3 (`DM7_ROUND_FAIL`):** 23 point-in-time features. The selected 8h cell at tau 0.55 missed all three gates on both swaps.
 
 ## Stage 1 gate
 

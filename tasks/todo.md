@@ -1,6 +1,10 @@
-# Stage 0 tasks
+# Project stopped on 2026-12-11
 
-The following tasks implement the approved `market-data` module. Run commands in PowerShell from the repository root. After creating the Python 3.11 venv, set `$stagePython = '.\.venv\Scripts\python.exe'`. Proposed source paths below are relative to `src/okx_lab/market_data/`, and test filenames to `tests/market_data/`. [Stage 0 plan](plan.md) · [Acceptance contract](../SPEC-market-data.md)
+Oguz stopped the project after `Stage 1 FAIL (development budget 3/3 exhausted)`. Holdout scoring and Stages 2 to 4 are cancelled. See [lessons learned](../docs/lessons-learned.md).
+
+## Stage 0 tasks
+
+The following tasks implement the approved `market-data` module. Run commands in PowerShell from the repository root. After creating the Python 3.11 venv, set `$stagePython = '.\.venv\Scripts\python.exe'`. Proposed source paths below are relative to `src/okx_lab/market_data/`, and test filenames to `tests/market_data/`. [Stage 0 plan](plan.md) | [Acceptance contract](../SPEC-market-data.md)
 
 - [x] V1 capability map and revised Stage 0 spec approved.
 - [x] Add and run the opt-in public route comparison. Three closed BTC swap candles differed between flag 0 and flag 1 on 2026-12-04 UTC. [Observation](../scripts/observe_candle_routes.py)
@@ -84,10 +88,10 @@ The following tasks implement the approved `market-data` module. Run commands in
 
 ## Project backlog
 
-- [ ] Reconstruct early candles from official tick-trade archives if a future stage needs pre-December-2019 swap bars (dropped from Stage 0 Task 5; native REST 1H candles reach December 2019, earlier than any funding coverage).
-- [ ] Derive the project-wide requirements document from approved module specs.
-- [ ] Plan Stage 1 after the Stage 0 gate and the relevant module spec approvals.
-- [ ] Implement subsequent stages in verified slices under their respective gates.
+- **Cancelled.** Reconstruct early candles from official tick-trade archives if a future stage needs pre-December-2019 swap bars (dropped from Stage 0 Task 5; native REST 1H candles reach December 2019, earlier than any funding coverage).
+- **Cancelled.** Derive the project-wide requirements document from approved module specs.
+- [x] Plan Stage 1 after the Stage 0 gate and the relevant module spec approvals.
+- **Cancelled.** Implement subsequent stages in verified slices under their respective gates. Stage 2 (NautilusTrader backtest), Stage 3 (OKX demo A/B) and Stage 4 (live allocation) will not start.
 
 ## Stage 1 signal dataset tasks
 
@@ -113,11 +117,11 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 ### SD4. Produce cost-aware labels
 
-- [x] Freeze 5 bp taker fee and 2 bp adverse slippage per fill in versioned configuration. Test exact ±0.0014 returns as `no_trade` and nearest fixture returns just inside and outside both boundaries. Funding cash flows belong to strategy evaluation.
+- [x] Freeze 5 bp taker fee and 2 bp adverse slippage per fill in versioned configuration. Test exact +/-0.0014 returns as `no_trade` and nearest fixture returns just inside and outside both boundaries. Funding cash flows belong to strategy evaluation.
 - [x] Validate one- and four-hour horizons, decision and label-end times, both swaps' 07:00 UTC outage labels, masked intermediate hours, missing inputs and terminal nulls. Test that a future price change can alter the label without altering features.
 - **Depends on** SD1. **Files** `labels.py`, `test_labels.py`. **Verify** with `& $stagePython -m pytest -q tests/signal_dataset/test_labels.py`.
 
-**Combined checkpoint after SD1–SD4.** Review input provenance, feature windows, peer nulls, the strict funding cutoff and the exact ±14 bp boundaries. Approved.
+**Combined checkpoint after SD1-SD4.** Review input provenance, feature windows, peer nulls, the strict funding cutoff and the exact +/-14 bp boundaries. Approved.
 
 ### SD5. Publish and reproduce the one-hour dataset
 
@@ -230,10 +234,10 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 **DM6 development checkpoint (Round 2 of 3).** Review per-swap and combined PnL metrics, cost assumptions, fold stability, buy-and-hold and 1,000-seed coin-flip comparisons, selected `(H*, tau*)`, and holdout-eligibility status. Do not build or run `score-holdout` unless `eligibility_status == "ELIGIBLE"` and Oguz explicitly approves both the DM6 development review and `SPEC-strategy-evaluation.md`.
 
-### DM6.6. One-time atomic `score-holdout` (deferred; gated on an `ELIGIBLE` development review and spec approval)
+### DM6.6. One-time atomic `score-holdout` (cancelled)
 
-- [ ] **Gated slice (do not start unless an approved round achieves `ELIGIBLE` and Oguz authorizes holdout scoring):** write tests first in `tests/strategy_evaluation/test_holdout_claim.py` covering missing spec or review approvals, `DM6_ROUND_FAIL` / `DM7_ROUND_FAIL` / `INCONCLUSIVE` rejection, mismatched SHA-256 digests, exclusive atomic Stage-1-wide claim creation keyed to `stage-0-first` manifest SHA-256 (`O_CREAT | O_EXCL`), refusal on second claim across alternate `--output` or alternate horizon `H`, and retention of `failed`/`incomplete` claims after an injected interruption.
-- [ ] Implement `score-holdout` and execute it once on `[2025-09-01T00:00:00Z, 2026-12-05T19:00:00Z)` at the single frozen `(H*, tau*)`, recording the final Stage 1 `PASS` or `FAIL` verdict in `task_state.md`.
+- **Cancelled.** Write tests first in `tests/strategy_evaluation/test_holdout_claim.py` covering missing spec or review approvals, `DM6_ROUND_FAIL` / `DM7_ROUND_FAIL` / `INCONCLUSIVE` rejection, mismatched SHA-256 digests, exclusive atomic Stage-1-wide claim creation keyed to `stage-0-first` manifest SHA-256 (`O_CREAT | O_EXCL`), refusal on second claim across alternate `--output` or alternate horizon `H`, and retention of `failed`/`incomplete` claims after an injected interruption.
+- **Cancelled.** Implement `score-holdout` and execute it once on `[2025-09-01T00:00:00Z, 2026-12-05T19:00:00Z)` at the single frozen `(H*, tau*)`, recording the final Stage 1 `PASS` or `FAIL` verdict in `task_state.md`.
 - **Depends on** recorded Oguz approval of an `ELIGIBLE` development review and final approval of `SPEC-strategy-evaluation.md`.
 
 ## Stage 1 DM7 Round 3 tasks (`DM7 approved by Oguz (2026-12-07)`)
@@ -271,4 +275,4 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 **Next step**
 
-Stage 1 closed (FAIL). Waiting for Oguz's decision in chat; no work queued.
+None. Project stopped by Oguz on 2026-12-11.

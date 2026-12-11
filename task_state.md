@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-11)
-**Stage 1 closed (FAIL).** The reviewer verified DM7.3 on `2026-12-11` and accepted `Stage 1 FAIL (development budget 3/3 exhausted)`. The holdout remains untouched and unscored. See [Stage 1 closeout](docs/stage-1-closeout.md).
+**Project stopped by Oguz on 2026-12-11.** The reviewer verified DM7.3 and accepted `Stage 1 FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. Stage 1b, a new hypothesis, and Stages 2 to 4 are cancelled. See [Stage 1 closeout](docs/stage-1-closeout.md) and [lessons learned](docs/lessons-learned.md).
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -34,7 +34,7 @@
 
 ## Signal dataset checkpoint (2026-12-06)
 
-SD1–SD4 were approved and SD5 is complete. Two network-blocked one-hour builds read only `stage-0-first`. All 83,558 rows matched, and the Parquet and manifests also matched byte-for-byte. Parquet SHA-256 is `42593c9460587f3d8e5e4ed4abd12e5316589d796d0b6f6ebf63c99458bfeb69`. Build artifacts are in `runs/stage-1/signal-dataset/` and `runs/stage-1/signal-dataset-replay/`.
+SD1-SD4 were approved and SD5 is complete. Two network-blocked one-hour builds read only `stage-0-first`. All 83,558 rows matched, and the Parquet and manifests also matched byte-for-byte. Parquet SHA-256 is `42593c9460587f3d8e5e4ed4abd12e5316589d796d0b6f6ebf63c99458bfeb69`. Build artifacts are in `runs/stage-1/signal-dataset/` and `runs/stage-1/signal-dataset-replay/`.
 
 All 83,558 feature-to-label joins matched. On both swaps, the December 18, 2022 07:00 UTC bar maps to an 08:00 decision and a 09:00 label end. Its forward bar is masked. The ordinary BTC bar at December 17, 2022 07:00 UTC maps to the same hour offsets. Its entry and exit references of 16,743.30 and 16,718.60 USDT give -14.7522 bp and class `short`.
 
@@ -45,7 +45,7 @@ Seed `20261206` selected 200 decision times. Five additional cutoffs on December
 | BTC-USDT-SWAP | 13,318 | 12,958 | 15,490 | 41,766 | 12 | 0 | 1 |
 | ETH-USDT-SWAP | 14,944 | 14,471 | 12,351 | 41,766 | 12 | 0 | 1 |
 
-Counts are informational. The approved feature allowlist and ±14 bp label band remain frozen.
+Counts are informational. The approved feature allowlist and +/-14 bp label band remain frozen.
 
 ## DM5 development review
 
@@ -168,7 +168,7 @@ Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md
 
 ## Next step
 
-Stage 1 closed (FAIL). Waiting for Oguz's decision in chat; no work queued.
+None. Project stopped by Oguz on 2026-12-11.
 
 ## DM7.3 final development strategy evaluation (2026-12-11)
 
@@ -184,10 +184,12 @@ Stage 1 closed (FAIL). Waiting for Oguz's decision in chat; no work queued.
 - Independent float recomputation of all 30 development swap-cells matched trade counts exactly, gross PF to six decimals, and net PnL to `1e-10 bp` after adding reported funding. Buy-and-hold matched Round 2 at `+6,400.64 bp` BTC and `+1,794.90 bp` ETH.
 - The selected `(8h, 0.55)` cell led the ten qualifying cells at mean swap net PF `0.956988`. The runner-up `(4h, 0.50)` scored `0.921366`. The selected gross PF (`1.149` BTC and `1.158` ETH, rounded) fell below the `1.2` net PF gate even before costs. The 200-trade floor and the informational status of maker sensitivity governed the review.
 
-## Blockers / open decisions
-- OKX account region (EEA vs global) affects available perps and demo features
-- News source for Stage 3 (CryptoPanic / RSS / X)
-- 24/7 host for Stage 3+ (Mac Mini M4 vs VPS)
+## Cancelled work and open decisions
+
+- **Cancelled:** Stage 2 NautilusTrader backtest, Stage 3 OKX demo A/B, and Stage 4 live allocation.
+- **Cancelled:** OKX account region decision (EEA vs global), which affects available perps and demo features.
+- **Cancelled:** News source for Stage 3 (CryptoPanic / RSS / X).
+- **Cancelled:** 24/7 host for Stage 3+ (Mac Mini M4 vs VPS).
 
 ## Notes
 - Gate before any Jev spend: Stage 1 must show profit factor > 1.2 out of sample over >= 12 months net of fees, funding and slippage.
