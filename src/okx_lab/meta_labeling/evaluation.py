@@ -1,5 +1,6 @@
 """Development-only execution, benchmarks and frozen grid selection."""
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -18,12 +19,18 @@ from okx_lab.strategy_evaluation.metrics import (
     exact_sum, hourly_mtm_scaled_curve,
 )
 
-from .barriers import BARRIERS, Barrier, resolve_label
+from .barriers import BARRIERS, Barrier, ExitReason, resolve_label
 from .model import DELTAS, Prediction, PredictionRun, take_trade
 from .primary import RETURN_FEATURES
 
 MIN_TRADES = 200
 PF_THRESHOLD = Fraction(6, 5)
+EXIT_REASONS = ("take_profit", "stop_loss", "time_limit", "time_limit_halt_extended")
+
+
+@dataclass(frozen=True)
+class BarrierTrade(ExecutedTrade):
+    exit_reason: ExitReason
 
 
 @dataclass(frozen=True)
@@ -113,7 +120,7 @@ def execute(
     barrier: Barrier,
     *,
     delta: Decimal | None,
-) -> tuple[ExecutedTrade, ...]:
+) -> tuple[BarrierTrade, ...]:
     """Build one independent position book. A null delta runs the primary alone."""
     by_open = {hour.bar_open_utc: hour for hour in hours}
     trades = []
@@ -137,12 +144,13 @@ def execute(
             continue
         # The fill is due on the touched bar for an early barrier exit.
         scheduled = min(stamp + barrier.max_hold, outcome.label_end_utc)
-        trades.append(build_executed_trade(
+        trade = build_executed_trade(
             inst_id=entry.inst_id, direction="long" if op.side == 1 else "short",
             fold_start_utc=prediction.fold_start_utc, entry_utc=stamp,
             scheduled_exit_utc=scheduled, actual_exit_utc=outcome.label_end_utc,
             entry_price=entry.ohlc[3], exit_price=_exact_decimal(outcome.exit_price), market=market,
-        ))
+        )
+        trades.append(BarrierTrade(**vars(trade), exit_reason=outcome.exit_reason))
     return tuple(trades)
 
 
@@ -152,6 +160,18 @@ def summarize(trades: Sequence[ExecutedTrade], market: PhaseMarketData, inst: st
         len(trades), compute_profit_factor(nets), exact_sum(nets),
         hourly_mtm_scaled_curve(trades, market, inst_id=inst).max_drawdown_bp(),
     )
+
+
+def _trade_details(trades: Sequence[BarrierTrade], score: SwapScore) -> dict:
+    gross_pf, gross_infinite = compute_profit_factor([trade.gross_price_bp for trade in trades])
+    exit_counts = Counter(trade.exit_reason for trade in trades)
+    return {
+        **score.to_dict(),
+        "gross_pf": float(gross_pf) if gross_pf is not None else None,
+        "infinite_gross_profit_factor": gross_infinite,
+        "funding_bp": float(exact_sum([trade.funding_bp for trade in trades])),
+        "exit_counts": {reason: exit_counts[reason] for reason in EXIT_REASONS},
+    }
 
 
 def gate_checks(
@@ -192,11 +212,14 @@ def evaluate_grid(run: PredictionRun, inputs: Inputs) -> dict:
         for barrier_id, barrier in BARRIERS.items():
             by_inst = run.predictions[(rule, barrier_id)]
             baseline_id = f"{rule}/{barrier_id}"
-            primary = {
-                inst: summarize(execute(by_inst[inst], inputs.hours[inst], market, barrier, delta=None), market, inst)
+            primary_trades = {
+                inst: execute(by_inst[inst], inputs.hours[inst], market, barrier, delta=None)
                 for inst in INSTRUMENTS
             }
-            primary_baselines[baseline_id] = {inst: result.to_dict() for inst, result in primary.items()}
+            primary = {inst: summarize(trades, market, inst) for inst, trades in primary_trades.items()}
+            primary_baselines[baseline_id] = {
+                inst: _trade_details(trades, primary[inst]) for inst, trades in primary_trades.items()
+            }
             for delta in DELTAS:
                 scores, checks, swaps = {}, {}, {}
                 for inst in INSTRUMENTS:
@@ -208,7 +231,7 @@ def evaluate_grid(run: PredictionRun, inputs: Inputs) -> dict:
                         buy_hold_dd=buy_hold[inst].max_drawdown_bp, beaten_seeds=coin.beaten_seeds,
                     )
                     swaps[inst] = {
-                        "filtered": score.to_dict(),
+                        "filtered": _trade_details(trades, score),
                         "primary": {"baseline_id": baseline_id, "trade_count": primary[inst].trade_count},
                         "coin_flip": coin.to_dict(),
                         "gates": checks[inst],
