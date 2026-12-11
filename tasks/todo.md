@@ -264,5 +264,11 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 - [x] Write tests first in `tests/strategy_evaluation/test_selection.py` (`0af68fd`) covering Round 3 (`development_round = 3`) evaluation on 23-feature v2 artifacts, preservation of Round 2 (`DM6_ROUND_FAIL`) behavior, and terminal verdicts for `DM7_ROUND_FAIL`, `INCONCLUSIVE` and `ELIGIBLE`. Verify that development evaluation leaves the holdout predictions and claim unopened.
 - [x] Pin the three `direction-model-v2-{1h,4h,8h}` prediction digests in `src/okx_lab/strategy_evaluation/selection.py` and wire Round 3 artifact resolution in `__main__.py` (`0c6697c`). From a clean working tree, network-blocked preflight passed and one `evaluate-development` primary and one offline replay produced byte-identical `development_evaluation.json` outputs. Evaluation stayed within the development window.
-- [x] Record the Round 3 of 3 result in `task_state.md`. `DM7_ROUND_FAIL` yields **`Stage 1 FAIL (development budget 3/3 exhausted)`**. Holdout remains unscored. Await reviewer handoff.
+- [x] Record the Round 3 of 3 result in `task_state.md`. `DM7_ROUND_FAIL` yields **`Stage 1 FAIL (development budget 3/3 exhausted)`**. Holdout remains unscored.
 - **Depends on** approved DM7.2 checkpoint. **Files** `src/okx_lab/strategy_evaluation/selection.py`, `__main__.py`, `tests/strategy_evaluation/test_selection.py`, `task_state.md`. **Verify** with `& $stagePython -m pytest -q` and the Round 3 `evaluate-development` primary and replay runs.
+
+- [x] Record independent verification on `2026-12-11` (`agent_prompt_8.md`) and publish [Stage 1 closeout](../docs/stage-1-closeout.md). Review confirmed the tests-first commit order, `159 passed, 4 skipped`, matching offline evaluation outputs and v2 prediction pins, and independent agreement across all 30 swap-cells. The reviewer confirmed `(8h, 0.55)` ranked first and buy-and-hold matched Round 2.
+
+**Next step**
+
+Stage 1 closed (FAIL). Waiting for Oguz's decision in chat; no work queued.

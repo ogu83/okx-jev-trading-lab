@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-11)
-**DM7.3 complete. `Stage 1 FAIL (development budget 3/3 exhausted)`.** The final development round returned `DM7_ROUND_FAIL`. The selected `(8h, 0.55)` cell missed all three gates on both swaps. The primary and replay matched byte for byte. Holdout remains unscored. Review handoff is `docs/coding_task/agent_result_8.md`.
+**Stage 1 closed (FAIL).** The reviewer verified DM7.3 on `2026-12-11` and accepted `Stage 1 FAIL (development budget 3/3 exhausted)`. The holdout remains untouched and unscored. See [Stage 1 closeout](docs/stage-1-closeout.md).
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -168,7 +168,7 @@ Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md
 
 ## Next step
 
-Await the reviewer's `docs/coding_task/agent_prompt_8.md`. Stage 1 is terminal and holdout remains unscored.
+Stage 1 closed (FAIL). Waiting for Oguz's decision in chat; no work queued.
 
 ## DM7.3 final development strategy evaluation (2026-12-11)
 
@@ -177,6 +177,12 @@ Await the reviewer's `docs/coding_task/agent_prompt_8.md`. Stage 1 is terminal a
 - The two `development_evaluation.json` files in `runs/stage-1/strategy-evaluation-dm7-dev` and `runs/stage-1/strategy-evaluation-dm7-dev-replay` match byte for byte (`398,730` bytes, SHA-256 `8c95bdb739a1c42f7a8c7a24a7d3e2c9fd020c6c9dc539cd92a808bc98b4a070`). Decision reproduction and the trade-price invariant had zero mismatches. All 29 protected artifact checksums matched before and after the run, including the six v2 model directories.
 - Ten of 15 cells qualified. `(8h, 0.55)` had the highest mean swap net PF (`0.956988`). BTC had `280` trades, net PF `0.927302`, net `-1,386.46 bp`, net/drawdown `-0.466080` versus buy-and-hold `+1.148974`, and beat `771/1,000` coin-flip seeds. ETH had `410` trades, net PF `0.986673`, net `-483.23 bp`, net/drawdown `-0.095391` versus `+0.201959`, and beat `862/1,000` seeds. Both swaps missed the net PF, funded buy-and-hold, and coin-flip gates.
 - `development_round = 3`, `eligibility_status = "DM7_ROUND_FAIL"`, and `stage1_terminal_verdict = "Stage 1 FAIL (development budget 3/3 exhausted)"`. Evaluation left the holdout predictions and claim unopened. No holdout labels or outcomes were decoded or scored.
+
+### Independent verification and closeout (2026-12-11)
+
+- In `docs/coding_task/agent_prompt_8.md`, the reviewer accepted the terminal verdict and confirmed tests `0af68fd` preceded implementation `0c6697c`. The reviewer found a clean tree and reran `pytest -q` (`159 passed, 4 skipped`). Both concurrent offline runs matched the recorded SHA-256, and all pinned v2 prediction artifact digests matched for primary and replay.
+- Independent float recomputation of all 30 development swap-cells matched trade counts exactly, gross PF to six decimals, and net PnL to `1e-10 bp` after adding reported funding. Buy-and-hold matched Round 2 at `+6,400.64 bp` BTC and `+1,794.90 bp` ETH.
+- The selected `(8h, 0.55)` cell led the ten qualifying cells at mean swap net PF `0.956988`. The runner-up `(4h, 0.50)` scored `0.921366`. The selected gross PF (`1.149` BTC and `1.158` ETH, rounded) fell below the `1.2` net PF gate even before costs. The 200-trade floor and the informational status of maker sensitivity governed the review.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
