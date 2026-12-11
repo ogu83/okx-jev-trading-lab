@@ -288,11 +288,11 @@ None. Project stopped by Oguz on 2026-12-11.
 - [x] Draft the pre-registration and plan without inspecting data or computing outcomes.
 - [x] **ML1.** Test phase-scoped snapshot inputs, pinned provenance, ordered v2 features and both deterministic primary rules. Implemented and verified on synthetic fixtures (`8524347` then `cb8b98a`). Default suite: `175 passed, 4 skipped`.
 - [x] **ML2.** Test then implement the shared triple-barrier resolver and labels, including actual label end, conservative touch and gap handling, deadline, mask and wall cases (`cdcd927` then `6e88339`). Default suite: `204 passed, 4 skipped`. **Checkpoint:** fixture-only review of every exit path pending.
-- [ ] **ML3.** Test then implement binary walk-forward fits, frozen parameters, fold audits, strict actual-end purge, probability mapping and phase-scoped prediction manifests. Verify exact post-purge base rate and per-fit `n_tp`, `n_train` and `b` in the manifest. **Depends on** approved ML2 checkpoint.
-- [ ] **ML4.** Test then implement variable-exit accounting, independent unfiltered primary, fixed-price coin flips, exact selection and per-swap gates, including exact `Fraction` comparison at `b + delta`, `p*_fold > 1` abstention and the higher-`delta` tie-break. **Depends on** ML2 and ML3. **Checkpoint:** approve synthetic replay and all CLI refusal paths before real data.
+- [x] **ML3.** Implemented one-pass v2 features and verified oracle parity, binary walk-forward fits, fixed parameters, strict actual-end purge, class mapping, per-fit `n_tp`, `n_train` and rational `b` (`f9d4e87` then `6f6a531`). Default suite: `216 passed, 4 skipped`.
+- [x] **ML4.** Implemented variable-exit accounting, independent unfiltered primary, fixed-price coin flips, exact selection and per-swap gates, and verified relative cut-off decisions and CLI refusals (`4a8c622` and `fdbe8eb` then `dbff11c`). Default suite: `226 passed, 4 skipped`. **Checkpoint:** synthetic replay and refusal verification complete, awaiting review before real data.
 - [ ] **ML5.** Test the round guard and provenance failures first. From the approved frozen spec and clean code, run development preflight and one 12-cell primary plus one offline replay. **Depends on** approved ML3 and ML4 checkpoints. **STOP** at the development review. Round 2 requires a written diagnosis, a committed amendment and separate chat approval.
 - [ ] **ML6.** Test approval and digest validation, shared exclusive claim and interruption behavior first on synthetic fixtures. After authorization, claim and evaluate one frozen holdout cell. **Depends on** reviewed `ELIGIBLE` development verdict and separate explicit holdout authorization from Oguz.
 
 **Next step**
 
-Await reviewer prompt 13 for the ML2 synthetic checkpoint. ML3 remains pending.
+Await reviewer prompt 14 and approval of the ML4 synthetic checkpoint. ML5 remains pending.
