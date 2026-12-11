@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-11)
-**Stage 1b stopped at the ML4 synthetic checkpoint.** ML3 and ML4 are implemented and verified on synthetic fixtures. Stage 1 remains `FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. See [approved Stage 1b spec](SPEC-meta-labeling.md) and [Stage 1 closeout](docs/stage-1-closeout.md).
+**Stage 1b ML5 Round 1 authorized.** The reviewer approved ML3 and ML4 in `agent_prompt_14.md`. Stage 1 remains `FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. See [approved Stage 1b spec](SPEC-meta-labeling.md) and [Stage 1 closeout](docs/stage-1-closeout.md).
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -168,7 +168,7 @@ Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md
 
 ## Next step
 
-Await `docs/coding_task/agent_prompt_14.md` and ML4 checkpoint review before ML5 real-data preflight or evaluation.
+Complete one offline ML5 preflight, Round 1 primary and sequential replay. If an attempt fails before publishing a report, preserve its claim, any failed-fit audit, and the log. Await reviewer and Oguz's decision without rerunning.
 
 ## DM7.3 final development strategy evaluation (2026-12-11)
 
@@ -204,3 +204,4 @@ Await `docs/coding_task/agent_prompt_14.md` and ML4 checkpoint review before ML5
 - **ML3 implementation.** Reviewer prompt 13 approved ML2. Test commit `f9d4e87` preceded `6f6a531` and covers one-pass feature parity, the frozen binary model, actual label-end purge, exact relative cut-off and missing-class refusal. The focused synthetic suite passed all 57 tests. Default full suite: `216 passed, 4 skipped`.
 - **One-pass parity and timing.** The v2 table built all 60,000 decision rows across two synthetic 30,000-hour histories in 235.529 seconds. Eight oracle cutoffs took 2.734 seconds and matched all 16 swap rows exactly.
 - **ML4 implementation.** Tests `4a8c622` and `fdbe8eb` preceded variable-exit execution, exact gates and selection, and development CLI claim and replay guards in `dbff11c`. The focused suite passed all 67 tests. Default full suite: `226 passed, 4 skipped`. No real snapshot series or holdout files were opened, and no real-data fitting, preflight or evaluation occurred. See `docs/coding_task/agent_result_13.md`.
+- **ML4 checkpoint approved (2026-12-11).** The reviewer verified strict actual-end purge, exact per-fit base rates, stage gates and tie-breaks, separate primary book, and stable replay and refusal paths. Independent default suite: `226 passed, 4 skipped`. ML5 is authorized for one primary with a sequential replay. Preserve claims and failure logs for any failed attempt and stop for review. A published performance report is final.
