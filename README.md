@@ -1,10 +1,10 @@
 # OKX Jev Trading Lab
 
-## Status: stopped 2026-12-11
+## Status: Reopened 2026-12-11 for Stage 1b (meta-labeling)
 
-The project stopped with the verdict **Stage 1 FAIL (development budget 3/3 exhausted)**, and the holdout remains unscored.
+**Stage 1 remains FAIL (development budget 3/3 exhausted).** Stage 1b is at the pre-registration review checkpoint. The holdout remains sealed and unscored.
 
-[Stage 1 closeout](docs/stage-1-closeout.md) | [Lessons learned](docs/lessons-learned.md)
+[Stage 1b draft spec](SPEC-meta-labeling.md) | [Stage 1 closeout](docs/stage-1-closeout.md) | [Lessons learned](docs/lessons-learned.md)
 
 Research lab for a trading strategy on OKX USDT perpetual swaps (BTC-USDT-SWAP, ETH-USDT-SWAP). A CatBoost model predicts the trade direction. Jev (TypeSafe AI System One) is planned as a regime and news gate, never as the direction oracle. The project moves through staged gates, and no real money is at risk until every earlier gate passes.
 
@@ -16,6 +16,7 @@ See [IDEA.md](IDEA.md) for the motivation and evidence and [SPEC.md](SPEC.md) fo
 |---|---|---|
 | 0. Data | Production candles and realized funding for both swaps from 2022-03 to 2026-12, gap-checked, with an outage mask | **Passed** (snapshot `stage-0-first`) |
 | 1. Model | CatBoost, purged walk-forward CV, net of costs, against buy-and-hold and a coin-flip baseline | **Failed** after 3 development rounds |
+| 1b. Meta-labeling | Deterministic side with a CatBoost trade filter | Draft spec pending review and approval |
 | 2. Engine | NautilusTrader backtest of the Stage 1 strategy | Cancelled |
 | 3. Demo | OKX demo trading, A/B test with and without the Jev gate | Cancelled |
 | 4. Live | Small live allocation, with explicit approval only | Cancelled |

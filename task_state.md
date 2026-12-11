@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-11)
-**Project stopped by Oguz on 2026-12-11.** The reviewer verified DM7.3 and accepted `Stage 1 FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. Stage 1b, a new hypothesis, and Stages 2 to 4 are cancelled. See [Stage 1 closeout](docs/stage-1-closeout.md) and [lessons learned](docs/lessons-learned.md).
+**Stage 1b spec drafting.** Oguz reopened the project on 2026-12-11 for direction B (meta-labeling), as recorded in `agent_prompt_11.md`. The draft [Stage 1b pre-registration](SPEC-meta-labeling.md) is ready for spec review. Stage 1 remains `FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. See [Stage 1 closeout](docs/stage-1-closeout.md) and [lessons learned](docs/lessons-learned.md).
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -168,7 +168,7 @@ Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md
 
 ## Next step
 
-None. Project stopped by Oguz on 2026-12-11.
+Await `docs/coding_task/agent_prompt_12.md` for spec review and Oguz's approval in chat before starting any Stage 1b implementation.
 
 ## DM7.3 final development strategy evaluation (2026-12-11)
 
@@ -193,3 +193,8 @@ None. Project stopped by Oguz on 2026-12-11.
 
 ## Notes
 - Gate before any Jev spend: Stage 1 must show profit factor > 1.2 out of sample over >= 12 months net of fees, funding and slippage.
+
+## Stage 1b pre-registration (2026-12-11)
+
+- The reopening authorizes documentation only. Drafted two own-return momentum rules, two symmetric volatility-scaled barriers with different deadlines, and three probability thresholds for 12 development cells. The draft fixes the Stage 1 conventions to reuse, the per-swap unfiltered-primary gate and the two-round maximum. See [spec](SPEC-meta-labeling.md) and [slice plan](tasks/plan.md#stage-1b-meta-labeling-plan).
+- The specification and plan were prepared without opening market or holdout artifacts or computing results. No code or tests were written, and no datasets or runs were produced. Oguz's approval in chat is pending.
