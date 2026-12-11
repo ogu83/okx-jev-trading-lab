@@ -4,8 +4,8 @@
      Update it after every significant step so the state survives compaction.
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
-## Current task (2026-12-08)
-**DM7.2 checkpoint APPROVED (`2026-12-08`); implementing `DM7.3` (final Development Round 3 of 3).** Pinned Round 3 prediction digests recorded; implementing tests-first `DM7.3` and executing the single Round 3 development evaluation.
+## Current task (2026-12-11)
+**DM7.3 (final Development Round 3 of 3): preflight passed.** The DM7.2 approval and pins (`19d989b`), tests (`0af68fd`) and implementation (`0c6697c`) are committed. The default suite passed (`159 passed, 4 skipped`). Network-blocked Round 3 preflight passed at all three horizons from `2026-12-11T13:43:27.434Z` to `2026-12-11T13:43:47.230Z`. The 29 protected paths have a before-run checksum record in `runs/dm7.3/protected-before.json`. Next is one primary evaluation and one offline replay.
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
