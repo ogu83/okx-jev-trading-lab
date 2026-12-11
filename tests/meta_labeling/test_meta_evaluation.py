@@ -103,6 +103,28 @@ def test_coin_flip_uses_stage1_stream_over_same_fills_and_funding():
     assert report["eligibility_status"] == "INCONCLUSIVE"
 
 
+def test_full_grid_reports_gross_pf_funding_and_resolved_exit_counts():
+    inputs, predictions = example()
+    run = PredictionRun({(rule, barrier): predictions for rule in ("momentum_24h", "momentum_168h")
+                         for barrier in BARRIERS}, {"phase_end_utc": PHASE_END.isoformat()})
+    report = evaluate_grid(run, inputs)
+    baseline = report["primary_baselines"]["momentum_24h/symmetric_8h"][INST]
+    assert baseline["funding_bp"] == 3
+    filtered = next(row["swaps"][INST]["filtered"] for row in report["candidates"] if row["cell"] == {
+        "rule": "momentum_24h", "barrier": BARRIER, "delta": "0.05",
+    })
+    assert filtered["funding_bp"] == -2
+    assert filtered["gross_pf"] == 2.0
+    assert filtered["infinite_gross_profit_factor"] is False
+    assert filtered["exit_counts"] == {
+        "take_profit": 2, "stop_loss": 1, "time_limit": 0, "time_limit_halt_extended": 0,
+    }
+    assert all(
+        sum(swap["filtered"]["exit_counts"].values()) == swap["filtered"]["trade_count"]
+        for row in report["candidates"] for swap in row["swaps"].values()
+    )
+
+
 def score(pf=Fraction(2), *, infinite=False, trades=200, net=100, dd=10):
     return SwapScore(trades, (pf, infinite), Fraction(net), Fraction(dd))
 
