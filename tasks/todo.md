@@ -1,6 +1,6 @@
 # Project tasks
 
-Stage 1b reopened on 2026-12-11 for a spec-only checkpoint. See [Stage 1b tasks](#stage-1b-meta-labeling-tasks).
+Stage 1b reopened on 2026-12-11. Oguz approved the spec with the relative cut-off amendment. ML1 and ML2 are authorized on synthetic fixtures. See [Stage 1b tasks](#stage-1b-meta-labeling-tasks).
 
 ## Prior project stop on 2026-12-11
 
@@ -283,16 +283,16 @@ None. Project stopped by Oguz on 2026-12-11.
 
 ## Stage 1b meta-labeling tasks
 
-**Draft.** Oguz reopened the project for this spec on 2026-12-11. Start implementation only after the [spec](../SPEC-meta-labeling.md) is reviewed and Oguz approves it in chat. Each slice starts with synthetic tests in a separate commit. [Slice plan](plan.md#stage-1b-meta-labeling-plan)
+**Approved with amendment.** Oguz approved the [spec](../SPEC-meta-labeling.md) in chat on 2026-12-11. Implement ML1 and ML2 on synthetic fixtures, then stop for review. Each slice starts with synthetic tests in a separate commit. [Slice plan](plan.md#stage-1b-meta-labeling-plan)
 
 - [x] Draft the pre-registration and plan without inspecting data or computing outcomes.
 - [ ] **ML1.** Test phase-scoped snapshot inputs, pinned provenance, ordered v2 features and both deterministic primary rules. Then implement and verify on synthetic fixtures. **Depends on** approved spec.
 - [ ] **ML2.** Test then implement the shared triple-barrier resolver and labels, including actual label end, conservative touch and gap handling, deadline, mask and wall cases. **Depends on** ML1. **Checkpoint:** fixture-only review of every exit path.
-- [ ] **ML3.** Test then implement binary walk-forward fits, frozen parameters, fold audits, strict actual-end purge, probability mapping and phase-scoped prediction manifests. **Depends on** approved ML2 checkpoint.
-- [ ] **ML4.** Test then implement variable-exit accounting, independent unfiltered primary, fixed-price coin flips, exact selection and per-swap gates. **Depends on** ML2 and ML3. **Checkpoint:** approve synthetic replay and all CLI refusal paths before real data.
+- [ ] **ML3.** Test then implement binary walk-forward fits, frozen parameters, fold audits, strict actual-end purge, probability mapping and phase-scoped prediction manifests. Verify exact post-purge base rate and per-fit `n_tp`, `n_train` and `b` in the manifest. **Depends on** approved ML2 checkpoint.
+- [ ] **ML4.** Test then implement variable-exit accounting, independent unfiltered primary, fixed-price coin flips, exact selection and per-swap gates, including exact `Fraction` comparison at `b + delta`, `p*_fold > 1` abstention and the higher-`delta` tie-break. **Depends on** ML2 and ML3. **Checkpoint:** approve synthetic replay and all CLI refusal paths before real data.
 - [ ] **ML5.** Test the round guard and provenance failures first. From the approved frozen spec and clean code, run development preflight and one 12-cell primary plus one offline replay. **Depends on** approved ML3 and ML4 checkpoints. **STOP** at the development review. Round 2 requires a written diagnosis, a committed amendment and separate chat approval.
 - [ ] **ML6.** Test approval and digest validation, shared exclusive claim and interruption behavior first on synthetic fixtures. After authorization, claim and evaluate one frozen holdout cell. **Depends on** reviewed `ELIGIBLE` development verdict and separate explicit holdout authorization from Oguz.
 
 **Next step**
 
-Await reviewer prompt 12 and Oguz's approval in chat. Build nothing before approval.
+Build ML1 and ML2 on synthetic fixtures, then stop for the ML2 checkpoint.

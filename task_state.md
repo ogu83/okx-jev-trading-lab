@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-11)
-**Stage 1b spec drafting.** Oguz reopened the project on 2026-12-11 for direction B (meta-labeling), as recorded in `agent_prompt_11.md`. The draft [Stage 1b pre-registration](SPEC-meta-labeling.md) is ready for spec review. Stage 1 remains `FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. See [Stage 1 closeout](docs/stage-1-closeout.md) and [lessons learned](docs/lessons-learned.md).
+**Stage 1b ML1 and ML2.** Oguz reopened the project on 2026-12-11 for direction B (meta-labeling), as recorded in `agent_prompt_11.md`. Oguz approved the [Stage 1b pre-registration](SPEC-meta-labeling.md) with the relative cut-off amendment on 2026-12-11. This checkpoint uses synthetic fixtures. Stage 1 remains `FAIL (development budget 3/3 exhausted)`. The holdout remains sealed and unscored. See [Stage 1 closeout](docs/stage-1-closeout.md) and [lessons learned](docs/lessons-learned.md).
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -168,7 +168,7 @@ Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md
 
 ## Next step
 
-Await `docs/coding_task/agent_prompt_12.md` for spec review and Oguz's approval in chat before starting any Stage 1b implementation.
+Implement ML1 and ML2 tests first on synthetic fixtures and stop for review before ML3.
 
 ## DM7.3 final development strategy evaluation (2026-12-11)
 
@@ -197,4 +197,5 @@ Await `docs/coding_task/agent_prompt_12.md` for spec review and Oguz's approval 
 ## Stage 1b pre-registration (2026-12-11)
 
 - The reopening authorizes documentation only. Drafted two own-return momentum rules, two symmetric volatility-scaled barriers with different deadlines, and three probability thresholds for 12 development cells. The draft fixes the Stage 1 conventions to reuse, the per-swap unfiltered-primary gate and the two-round maximum. See [spec](SPEC-meta-labeling.md) and [slice plan](tasks/plan.md#stage-1b-meta-labeling-plan).
-- The specification and plan were prepared without opening market or holdout artifacts or computing results. No code or tests were written, and no datasets or runs were produced. Oguz's approval in chat is pending.
+- The specification and plan were prepared without opening market or holdout artifacts or computing results. No code or tests were written, and no datasets or runs were produced. The draft was subsequently reviewed in `agent_prompt_12.md`.
+- **Approved by Oguz in chat on 2026-12-11.** The amendment uses the exact post-purge training base rate `b = n_tp / n_train` plus `delta in {0.00, 0.05, 0.10}`, with inclusive exact comparison, per-fit manifest counts and base rate, and higher `delta` as the first tie-break. The grid stays at 12 cells.
