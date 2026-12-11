@@ -5,7 +5,7 @@
      The compaction_save.ps1 hook timestamps each compaction automatically. -->
 
 ## Current task (2026-12-11)
-**DM7.3 (final Development Round 3 of 3): preflight passed.** The DM7.2 approval and pins (`19d989b`), tests (`0af68fd`) and implementation (`0c6697c`) are committed. The default suite passed (`159 passed, 4 skipped`). Network-blocked Round 3 preflight passed at all three horizons from `2026-12-11T13:43:27.434Z` to `2026-12-11T13:43:47.230Z`. The 29 protected paths have a before-run checksum record in `runs/dm7.3/protected-before.json`. Next is one primary evaluation and one offline replay.
+**DM7.3 complete. `Stage 1 FAIL (development budget 3/3 exhausted)`.** The final development round returned `DM7_ROUND_FAIL`. The selected `(8h, 0.55)` cell missed all three gates on both swaps. The primary and replay matched byte for byte. Holdout remains unscored. Review handoff is `docs/coding_task/agent_result_8.md`.
 
 ## Done
 - [x] 2026-12-05: idea refined (vault `docs/ideas/okx-jev-futures-trading-lab.md`, copied here as IDEA.md); direction A chosen: CatBoost direction + Jev regime/news gate, NautilusTrader, $500-2K at <=3x only after demo passes
@@ -168,7 +168,15 @@ Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md
 
 ## Next step
 
-Implement `DM7.3` (tests in their own commit first, then implementation in `selection.py` and `__main__.py`), run `preflight` and the single network-blocked Round 3 `evaluate-development` primary (`runs/stage-1/strategy-evaluation-dm7-dev`) and offline replay (`runs/stage-1/strategy-evaluation-dm7-dev-replay`), record the terminal Round 3 result in `task_state.md`, and STOP. Holdout remains untouched.
+Await the reviewer's `docs/coding_task/agent_prompt_8.md`. Stage 1 is terminal and holdout remains unscored.
+
+## DM7.3 final development strategy evaluation (2026-12-11)
+
+- DM7.2 approval and v2 prediction pins were committed in `19d989b`. Tests in `0af68fd` precede implementation in `0c6697c`. The default suite finished with `159 passed, 4 skipped`.
+- Standalone network-blocked preflight passed from `2026-12-11T13:43:27.434Z` to `2026-12-11T13:43:47.230Z`. The primary ran once from `2026-12-11T13:45:17.217Z` to `2026-12-11T14:08:53.279Z`. The offline replay ran once from `2026-12-11T13:45:17.225Z` to `2026-12-11T14:09:02.251Z`. Both ran at `3317be14094558ed858c8d58c58296d435ce2c73` with spec `a7a36cf2be467ec031514c0340516ac372d56eec`.
+- The two `development_evaluation.json` files in `runs/stage-1/strategy-evaluation-dm7-dev` and `runs/stage-1/strategy-evaluation-dm7-dev-replay` match byte for byte (`398,730` bytes, SHA-256 `8c95bdb739a1c42f7a8c7a24a7d3e2c9fd020c6c9dc539cd92a808bc98b4a070`). Decision reproduction and the trade-price invariant had zero mismatches. All 29 protected artifact checksums matched before and after the run, including the six v2 model directories.
+- Ten of 15 cells qualified. `(8h, 0.55)` had the highest mean swap net PF (`0.956988`). BTC had `280` trades, net PF `0.927302`, net `-1,386.46 bp`, net/drawdown `-0.466080` versus buy-and-hold `+1.148974`, and beat `771/1,000` coin-flip seeds. ETH had `410` trades, net PF `0.986673`, net `-483.23 bp`, net/drawdown `-0.095391` versus `+0.201959`, and beat `862/1,000` seeds. Both swaps missed the net PF, funded buy-and-hold, and coin-flip gates.
+- `development_round = 3`, `eligibility_status = "DM7_ROUND_FAIL"`, and `stage1_terminal_verdict = "Stage 1 FAIL (development budget 3/3 exhausted)"`. Evaluation left the holdout predictions and claim unopened. No holdout labels or outcomes were decoded or scored.
 
 ## Blockers / open decisions
 - OKX account region (EEA vs global) affects available perps and demo features
