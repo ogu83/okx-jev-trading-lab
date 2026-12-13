@@ -193,9 +193,9 @@ None. Waiting for Oguz.
 
 ## Notes
 
-### Stage 1c draft (2026-12-13)
+### Stage 1c approved (2026-12-13)
 
-Stage 1c funding carry is **Stage 1c draft, pending approval (2026-12-13)**. Added the spot snapshot extension, FC1 to FC4 slices, capability-map row, and synthetic-only PnL and gate contract. No code, network call, holdout read, or data computation was performed. The prior Stage 1b terminal stop remains historical and is an explicit approval question for reopening this final hypothesis.
+Stage 1c funding carry is **approved by Oguz (2026-12-13)** as the final hypothesis. Decisions: default fees are spot 10 bp and perpetual 5 bp plus 2 bp slippage per fill; hurdle is 5%; reset is deterministic at +50% for 1x and +20% for 3x; holdout is claimed at most once only after all gates and chat approval. The prior Stage 1b terminal stop is historical and reopening is approved.
 - Gate before any Jev spend: Stage 1 must show profit factor > 1.2 out of sample over >= 12 months net of fees, funding and slippage.
 
 ## Stage 1b pre-registration (2026-12-11)

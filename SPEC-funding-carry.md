@@ -1,39 +1,37 @@
 # Stage 1c funding carry specification
 
-**Status: Stage 1c draft, pending approval (2026-12-13).** Documentation only. This does not authorize acquisition, computation, development evaluation, or holdout scoring.
+**Status: Stage 1c approved by Oguz (2026-12-13).** This is the final hypothesis. The default OKX fee tier is approved: spot 10 bp taker and perpetual 5 bp taker, with 2 bp slippage per fill. The net annualized hurdle is 5% of capital. Holdout scoring is at most once and requires every development gate plus approval in chat.
 
-## Purpose and data
+## Instruments and data
 
-Stage 1c tests delta-neutral funding carry: long spot and short perpetual. Use equal-notional, 1x positions, one unit notional per pair: `BTC-USDT` with `BTC-USDT-SWAP`, and `ETH-USDT` with `ETH-USDT-SWAP`.
+Use equal-notional, 1x positions, one unit notional per pair: `BTC-USDT` with `BTC-USDT-SWAP`, and `ETH-USDT` with `ETH-USDT-SWAP`. Development is `[2022-03-01T00:00:00Z, 2025-09-01T00:00:00Z)`. The holdout is `[2025-09-01T00:00:00Z, end of snapshot)` and remains unused until approved.
 
-Extend Stage 0 with hourly production spot candles for both spot instruments in `data/okx/snapshots/stage-0-spot`, from public unsigned endpoints, over the same window as `stage-0-first`. Apply all verification, outage-mask, manifest, source, checksum, and atomic-publication rules in `SPEC-market-data.md`; existing snapshots stay frozen. Never read candles or funding at or after `2025-09-01T00:00:00Z` outside an approved holdout run.
+Extend Stage 0 with hourly production spot candles for both spot instruments in `data/okx/snapshots/stage-0-spot`, from public unsigned GETs (`flag=0`, no credentials), over the exact `stage-0-first` window. Apply all verification, outage-mask, manifest, checksum, and atomic-publication rules in `SPEC-market-data.md`; existing snapshots and every `runs/` tree remain frozen. Never read holdout rows for analysis.
 
-Development is `[2022-03-01T00:00:00Z, 2025-09-01T00:00:00Z)`. The holdout is `[2025-09-01T00:00:00Z, end of snapshot)`, unused by all stages, with one atomic claim and at most one score after development gates pass and Oguz approves.
+## PnL, costs, resets, and risk
 
-## PnL, costs, capital, and risk
+Fixed quantities at entry are `q_s = 1 / S_e` and `q_p = 1 / P_e`. Spot PnL is `S_x / S_e - 1`. Perpetual short PnL is `1 - P_x / P_e`. For each settlement `t` in `(e, x]`, funding is `+rate_t * P_t / P_e`, where `P_t` is the perpetual close of the last fully closed hour at or before `t`.
 
-Per fill, assume spot costs 10 bp fee plus 2 bp slippage and perpetual costs 5 bp fee plus 2 bp slippage. Four fills per cycle cost 38 bp. The fee tier is an assumption requiring confirmation against Oguz's OKX account. A maker variant is labeled sensitivity only.
+Costs are charged on each fill's notional: entry cost is `0.0012 + 0.0007` and exit cost is `0.0012 * S_x / S_e + 0.0007 * P_x / P_e`. Report funding income, basis PnL (the two leg returns combined), and costs separately.
 
-Both legs enter and exit at the same hourly close. For entry `e` and exit `x`, with spot closes `S` and perpetual closes `P`, unit-notional PnL is:
+When an hourly perpetual close reaches `1.5 x` the current leg entry price, close both legs and reopen both at unit notional at that close. A reset costs exit plus entry costs; PnL is banked using simple interest with no compounding. At 1x, liquidate if any hourly perpetual high reaches `P_entry * (2 - mmr)` using the current leg entry. Use the exact OKX tier formula if available. Otherwise use conservative `mmr = 1%`, sourced to the fallback assumption in this spec. The 3x sensitivity uses capital `1 + 1/3`, reset trigger `1.2 x`, and liquidation level `P_entry * (1 + 1/3 - mmr)`.
 
-`gross_pnl = (S_x / S_e - 1) + (P_e / P_x - 1) + sum(rate for settlements with e < settlement_time <= x)`
+Funding settles at hour `T`; evaluate at the first hourly close strictly after `T`, using settlements with `settlement_time < decision_utc`. Fills occur at that decision close. Thresholds are `theta_in = {0.0001, 0.0002, 0.0003}` and `theta_out = 0`. An exit requires at least 72h after entry. Force-close at the last development close with exit costs.
 
-`net_pnl = gross_pnl - 0.0038`
+If either leg is masked or missing at a fill hour, move the fill to the first hour where both are unmasked. MTM carries the last valid closes through masked hours. Funding still accrues at actual settlement times.
 
-The short receives realized funding, so the funding sum is positive to the position. Report funding income, basis PnL, and costs separately. Basis movement is included automatically through the two leg returns.
-
-Capital per pair is `2 x notional`: the spot leg plus 1x isolated margin on the short. Compute hourly MTM on the combined position and drawdown against this capital. At 1x, liquidate if any hourly perpetual high reaches approximately `entry_perpetual_price * (2 - maintenance_margin_rate)` or higher, using the exact OKX tier formula if already present in instrument specifications; otherwise use this conservative approximation. Report a labeled 3x-perpetual-margin sensitivity with capital `1.33 x notional` and its liquidation check.
+Capital is `2.0` at 1x and `1 + 1/3` in the 3x sensitivity. Net annualized return is `(sum of net PnL / capital) * 8760 / development_hours`, where development hours cover the whole phase including flat time. Drawdown is maximum drawdown on cumulative hourly MTM PnL divided by capital.
 
 ## Rules and selection
 
-Only two rules exist. `R0` always opens at the first development hour and closes at phase end; it has no parameters. `R1` checks at each settlement the trailing mean of the last `k` realized settlements with `settlement_time < decision_utc`. It opens above `theta_in`, closes at or below `theta_out`, and holds at least 72h before exit. The fixed grid is `k = 21`, `theta_in in {1.0, 2.0, 3.0}` bp per 8h, and `theta_out = 0`. No other parameters or post-result tuning are allowed.
+`R0` opens one trip at the first development hour and is always on until phase end; its random-timing gate is replaced by the hurdle gate. `R1` uses the trailing mean of the last `k` realized settlements with `settlement_time < decision_utc`, opens above `theta_in`, closes at or below zero, and holds at least 72h. The only grid is `k = 21` and the three thresholds above. Select the highest unweighted mean net annualized return on capital across both pairs; ties go to higher `theta_in`.
 
-Select the R1 cell with the highest unweighted mean net annualized return on capital across both pairs. Ties go to higher `theta_in`.
+## Gates and random timing
 
-## Gates and anti-snooping
+Each pair must exceed the 5% hurdle, have MTM maximum drawdown below 10% of capital, and have no liquidation. R1 must beat R0 on net return per unit of MTM maximum drawdown. If R1 fails that comparison but R0 passes the first two gates, R0 is the candidate. Buy-and-hold is context only.
 
-On each pair, the candidate must have net annualized return on capital above 5% (a USDT savings or T-bill hurdle assumption), hourly combined MTM maximum drawdown below 10% of capital, and no liquidation. R1 must beat R0 on net return per unit of MTM maximum drawdown. If R1 fails this comparison but R0 passes the first two gates, R0 is the candidate. The candidate must beat the 95th percentile of a 1,000-seed random-timing baseline with the same number of round trips and average holding time. Buy-and-hold is reported for context only, not as a gate.
+The random baseline uses seeds `202612130000..202612130999`. For each pair it has the same number of round trips, excluding resets, and the same total market hours as the candidate. Entries are random decision hours; holding time is split randomly across non-overlapping trips that fit the phase. It uses identical costs, resets, and funding. The candidate must strictly beat at least `951 / 1000` seeds on each pair. R0 uses the hurdle replacement above.
 
-There is one development round. Failure is `Stage 1c FAIL`, terminal, and never opens the holdout. Stage 1 work exposed development funding statistics, including the frequent `+1 bp` floor. R0 has no parameters. The R1 grid was chosen by the reviewer before spot data was fetched or carry PnL was computed.
+Report per pair and rule cell: funding income, basis PnL, costs, reset count, trip count, time in market, net annualized return, and maximum drawdown, plus buy-and-hold context.
 
-The prior project record says Stage 1b was terminal and the project stopped; this draft follows the 2026-12-13 decision to reopen one final hypothesis. Oguz must approve that reopening, confirm the fee tier and 5% hurdle, approve the liquidation approximation if exact tiers are unavailable, and approve any one-time holdout claim.
+There is one development round. Failure is `Stage 1c FAIL`, terminal, and never opens the holdout. Stage 1 exposed development funding statistics including the frequent `+1 bp` floor. R0 has no parameters; the R1 grid was chosen before spot data was fetched or carry PnL was computed.

@@ -281,16 +281,16 @@ These tasks are approved. Use `$stagePython = '.\.venv\Scripts\python.exe'` from
 
 None. Project stopped by Oguz on 2026-12-11.
 
-## Stage 1c funding carry tasks
+## Stage 1c funding carry tasks (approved)
 
-**Stage 1c draft, pending approval (2026-12-13).** No code, data fetch, or run is authorized by this draft.
+**Stage 1c approved by Oguz (2026-12-13).** FC1 is authorized for public unsigned spot acquisition only. No carry PnL or funding statistic computation is authorized.
 
 - [ ] **FC1 spot data:** acquire hourly BTC-USDT and ETH-USDT spot candles into `data/okx/snapshots/stage-0-spot` using existing verification, outage-mask, manifest, checksum, atomic publication, and replay rules.
 - [ ] **FC2 carry engine:** tests first on synthetic fixtures, then implement long-spot/short-perpetual PnL, funding and basis attribution, 38 bp cycle cost, capital, hourly MTM, liquidation, and labeled 3x sensitivity.
 - [ ] **FC3 benchmarks and gates:** tests first on synthetic fixtures, then implement R0, the three-cell R1 grid, 72h hold, selection, random timing, annualization, drawdown, hurdle, liquidation, R0 fallback, and buy-and-hold context.
 - [ ] **FC4 development run and replay:** after approval and FC checkpoints, run exactly one pre-holdout evaluation and one offline replay; record the verdict and leave the holdout unopened.
 
-All four items are **Stage 1c draft, pending approval (2026-12-13)**. Never read candles or funding at or after `2025-09-01T00:00:00Z` outside an approved holdout run.
+All four items are **Stage 1c approved by Oguz (2026-12-13)**. Never read holdout rows for analysis.
 
 ## Stage 1b meta-labeling tasks
 
