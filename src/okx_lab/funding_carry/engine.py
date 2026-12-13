@@ -2,6 +2,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
+DEVELOPMENT_END = datetime(2025, 9, 1, tzinfo=__import__('datetime').timezone.utc)
+
+def ensure_development(time):
+    if time >= DEVELOPMENT_END:
+        raise ValueError("development input reaches the holdout wall")
+
 @dataclass(frozen=True)
 class Candle:
     time: datetime
@@ -32,6 +38,8 @@ def position_pnl(spot_entry, spot_exit, perp_entry, perp_exit, funding, *, entry
     return total
 
 def simulate(candles, funding, *, entry_index, exit_index, leverage=1, mmr=Decimal(".01")):
+    for candle in candles:
+        ensure_development(candle.time)
     entry = candles[entry_index]
     current = entry
     total = Decimal("0")
