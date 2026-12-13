@@ -207,7 +207,7 @@ FC1 tests-first commit: `17b99f4`. Implementation commits: `1ad200b` and `6108e8
 
 ### FC2 and FC3 synthetic checkpoint (2026-12-13)
 
-Tests-first rework commit: `091546b`; implementation: `aa52064`; CLI refusal tests: `a383fb0`; final synthetic coverage: `d7773e7`. The reworked engine uses separate spot and perpetual paths, funding price lookup, segment funding across resets, liquidation margin loss, masks, R0/R1 timing, 72h holds, force close, MTM drawdown, random baseline simulation, selection and fallback. A 31,000-row synthetic benchmark covering R0, three R1 cells, and 50 baselines completed in `21.395s`. Focused suite: `14 passed`; full suite: `243 passed, 4 skipped`. No real-data computation, network call, PnL, basis, or funding statistic was performed.
+Tests-first final fixtures: `78aeebd`; final implementation: `f113f98`. The final engine includes reset-aware MTM, exact random placement, pure two-pair verdict logic, 3x reporting, deterministic string reports, and injectable CLI snapshot/hash checks. A 31,000-row synthetic benchmark covering R0, three R1 cells, and 50 baselines completed in `26.636s`. Full suite: `249 passed, 5 skipped`. No real-data computation, network call, PnL, basis, or funding statistic was performed.
 - Gate before any Jev spend: Stage 1 must show profit factor > 1.2 out of sample over >= 12 months net of fees, funding and slippage.
 
 ## Stage 1b pre-registration (2026-12-11)
