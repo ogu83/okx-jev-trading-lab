@@ -207,7 +207,7 @@ FC1 tests-first commit: `17b99f4`. Implementation commits: `1ad200b` and `6108e8
 
 ### FC2 and FC3 synthetic checkpoint (2026-12-13)
 
-Tests-first commit: `0b11810`; implementation commit: `5e3f964`; test fixes: `f58f8a9`, `fd1a2da`; phase-wall and pinned-hash implementation: `6253993`. Synthetic accounting covers linear short PnL, funding boundaries and scaling, per-fill costs, 1x/3x reset and liquidation, annualization, drawdown, deterministic random timing, strict gates, selection tie-breaks, and R0 fallback helpers. Development mode refuses timestamps at or after `2025-09-01T00:00:00Z`; CLI preflight and evaluate-development require pinned spot and perpetual manifest hashes. Full suite: `238 passed, 4 skipped`. No real-data computation, network call, PnL, basis, or funding statistic was performed.
+Tests-first rework commit: `091546b`; implementation: `aa52064`; CLI refusal tests: `a383fb0`. The reworked synthetic engine uses separate spot and perpetual paths, funding price lookup, segment funding across resets, liquidation margin loss, masks, R0/R1 timing, 72h holds, force close, MTM drawdown, random baseline helpers, selection and fallback. Focused suite: `11 passed`; full suite: `241 passed, 4 skipped`. No real-data computation, network call, PnL, basis, or funding statistic was performed.
 - Gate before any Jev spend: Stage 1 must show profit factor > 1.2 out of sample over >= 12 months net of fees, funding and slippage.
 
 ## Stage 1b pre-registration (2026-12-11)
