@@ -196,6 +196,12 @@ None. Waiting for Oguz.
 ### Stage 1c approved (2026-12-13)
 
 Stage 1c funding carry is **approved by Oguz (2026-12-13)** as the final hypothesis. Decisions: default fees are spot 10 bp and perpetual 5 bp plus 2 bp slippage per fill; hurdle is 5%; reset is deterministic at +50% for 1x and +20% for 3x; holdout is claimed at most once only after all gates and chat approval. The prior Stage 1b terminal stop is historical and reopening is approved.
+
+Approved spec commit: `6da335f60af60ebcff0909122d5d35bb01965b34`.
+
+### FC1 spot data checkpoint (2026-12-13)
+
+FC1 tests-first commit: `17b99f4`. Implementation commits: `1ad200b` and `6108e86`, with fix `99ffbad` and CLI/mask fix `09f1ecc`. Public unsigned OKX spot acquisition completed into `data/okx/snapshots/stage-0-spot`; offline verification passed at `runs/stage-1c/spot-verify.json`. Manifest SHA-256 is `b8fd1bfb6c899623679bf957d3638feffe0a68a6a14bc4305d4200aa1407ebd8`. Row counts are `41,779` for BTC-USDT and `41,779` for ETH-USDT. Each has `11` masked hours and `0` missing hours, matching the perpetual December 2022 halt mask. Full suite: `229 passed, 4 skipped`. No carry PnL, basis statistic, or funding statistic was computed.
 - Gate before any Jev spend: Stage 1 must show profit factor > 1.2 out of sample over >= 12 months net of fees, funding and slippage.
 
 ## Stage 1b pre-registration (2026-12-11)
