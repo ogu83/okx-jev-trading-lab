@@ -22,8 +22,8 @@ def test_case_2_funding_segments_reset_and_mask_lookup():
 
 def test_case_3_liquidation_margin_loss_at_both_leverages():
     rs=rows([100,110],[100,100],[100,199])
-    assert simulate_trip(rs,[],0,1).liquidated and simulate_trip(rs,[],0,1).pnl < Decimal("-.9")
-    assert simulate_trip(rs,[],0,1,leverage=3).liquidated and simulate_trip(rs,[],0,1,leverage=3).pnl < Decimal("-.23")
+    assert simulate_trip(rs,[],0,1).liquidated and simulate_trip(rs,[],0,1).pnl == Decimal('-.90392')
+    assert simulate_trip(rs,[],0,1,leverage=3).liquidated and simulate_trip(rs,[],0,1,leverage=3).pnl == Decimal('-0.2372533333333333333333333333')
 
 def test_case_4_r1_strict_timing_mean_hold_and_force_close():
     fs=[Funding(ts(i),Decimal(".0002")) for i in range(21)]
@@ -39,7 +39,7 @@ def test_case_5_r0_mask_entry_and_two_resets():
 def test_case_6_mtm_drawdown_carries_mask():
     rs=rows([100,90,90,100],[100,90,90,100],masks={2})
     out=run_rule(rs,[],rule="R0",phase_end=3)
-    assert out.max_drawdown > 0
+    assert out.max_drawdown == Decimal('.0019')
 
 def test_case_9_development_wall():
     with pytest.raises(ValueError): development_guard(datetime(2025,9,1,tzinfo=U))

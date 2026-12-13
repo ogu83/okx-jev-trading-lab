@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
+from bisect import bisect_right
 
 WALL=datetime(2025,9,1,tzinfo=timezone.utc)
 ENTRY_COST=Decimal('.0019')
@@ -26,10 +27,12 @@ def _valid(rows,i):
 
 def _funding(rows, funding, start, end, perp_entry=None):
     total=Decimal('0')
+    times=[r.time for r in rows]
     for f in funding:
         if start < f.settlement_time <= end:
-            candidates=[r for r in rows if not r.masked and r.time <= f.settlement_time]
-            if candidates: total += f.rate*candidates[-1].perp_close/perp_entry
+            j=bisect_right(times,f.settlement_time)-1
+            while j>=0 and rows[j].masked: j-=1
+            if j>=0: total += f.rate*rows[j].perp_close/perp_entry
     return total
 
 def _segment(rows,funding,a,b):
@@ -69,25 +72,34 @@ def _mtm(rows,funding,trips,capital):
     vals=[]
     for i,r in enumerate(rows):
         total=sum((t.pnl for t in trips if t.exit_index<=i),Decimal('0'))
+        for t in trips:
+            if t.entry_index<=i<t.exit_index:
+                e=rows[t.entry_index]
+                j=i
+                while j>t.entry_index and rows[j].masked: j-=1
+                total += rows[j].spot_close/e.spot_close-1 + 1-rows[j].perp_close/e.perp_close - ENTRY_COST + _funding(rows,funding,e.time,rows[j].time,e.perp_close)
         vals.append(total)
     peak=Decimal('0'); dd=Decimal('0')
     for v in vals: peak=max(peak,v); dd=max(dd,peak-v)
     return vals,dd/capital
 
-def run_rule(rows,funding,rule='R1',theta_in=Decimal('.0001'),phase_end=None):
+def run_rule(rows,funding,rule='R1',theta_in=Decimal('.0001'),phase_end=None,leverage=1):
     for r in rows: development_guard(r.time)
     last=len(rows)-1 if phase_end is None else phase_end
     if rule=='R0':
-        a=_valid(rows,0); trips=[simulate_trip(rows,funding,a,last)]
+        a=_valid(rows,0); trips=[simulate_trip(rows,funding,a,last,leverage=leverage)]
     else:
         trips=[]; open_i=None
+        decisions={next((j for j in range(i+1,last+1) if not rows[j].masked),None) for i,_ in enumerate(funding)}
         for i,r in enumerate(rows[:last+1]):
             if r.masked: continue
+            if i not in decisions: continue
             prior=[f.rate for f in funding if f.settlement_time < r.time]
             m=sum(prior[-21:],Decimal('0'))/Decimal(21) if len(prior)>=21 else None
             if open_i is None and m is not None and m>theta_in: open_i=i
             elif open_i is not None and m is not None and m<=0 and i-open_i>=72:
-                trips.append(simulate_trip(rows,funding,open_i,i)); open_i=None
-        if open_i is not None: trips.append(simulate_trip(rows,funding,open_i,last))
-    mtm,dd=_mtm(rows,funding,trips,Decimal('2'))
+                trips.append(simulate_trip(rows,funding,open_i,i,leverage=leverage)); open_i=None
+        if open_i is not None: trips.append(simulate_trip(rows,funding,open_i,last,leverage=leverage))
+    capital=Decimal('2') if leverage==1 else Decimal(4)/Decimal(3)
+    mtm,dd=_mtm(rows,funding,trips,capital)
     return RuleResult(trips,mtm,dd,sum((t.pnl for t in trips),Decimal('0')))

@@ -1,6 +1,7 @@
 from decimal import Decimal
 from okx_lab.funding_carry.selection import select_cell, decide
 from okx_lab.funding_carry.__main__ import main
+from okx_lab.funding_carry.selection import evaluate_development
 import pytest
 
 def test_case_8_selection_tie_break_and_r1_wins():
@@ -20,3 +21,10 @@ def test_case_9_cli_refuses_missing_and_wrong_hash(tmp_path):
     spot=tmp_path/'spot.json'; perp=tmp_path/'perp.json'; spot.write_text('{}'); perp.write_text('{}')
     with pytest.raises(SystemExit): main(['preflight','--spot-manifest',str(spot),'--perpetual-manifest',str(perp)])
     with pytest.raises(SystemExit): main(['evaluate-development','--spot-manifest',str(spot),'--perpetual-manifest',str(perp)])
+
+def test_case_5_two_pair_verdict_names_failing_pair():
+    from okx_lab.funding_carry.engine import Row
+    from datetime import datetime,timezone
+    rs=[Row(datetime(2025,1,1,tzinfo=timezone.utc),Decimal('100'),Decimal('100'),Decimal('100'))]
+    report=evaluate_development({'BTC':(rs,[]),'ETH':(rs,[])})
+    assert report['verdict']=='Stage 1c FAIL' and any(x.startswith('BTC:') for x in report['failing_gates'])
