@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 from bisect import bisect_right
+from bisect import bisect_left
 
 WALL=datetime(2025,9,1,tzinfo=timezone.utc)
 ENTRY_COST=Decimal('.0019')
@@ -18,6 +19,21 @@ class Trip:
 class RuleResult:
     trips:list; mtm:list; max_drawdown:Decimal; pnl:Decimal
 
+class FundingIndex:
+    def __init__(self,rows,events):
+        self.events=tuple(sorted(events,key=lambda f:f.settlement_time))
+        valid=[r for r in rows if not r.masked]
+        valid_times=[r.time for r in valid]
+        self.times=[]; self.prefix=[Decimal(0)]
+        for event in self.events:
+            i=bisect_right(valid_times,event.settlement_time)-1
+            self.times.append(event.settlement_time)
+            self.prefix.append(self.prefix[-1]+(event.rate*valid[i].perp_close if i>=0 else Decimal(0)))
+    def __iter__(self): return iter(self.events)
+    def __bool__(self): return bool(self.events)
+    def accrued(self,start,end,perp_entry):
+        return (self.prefix[bisect_right(self.times,end)]-self.prefix[bisect_right(self.times,start)])/perp_entry
+
 def development_guard(time):
     if time >= WALL: raise ValueError('development input reaches the holdout wall')
 
@@ -27,6 +43,8 @@ def _valid(rows,i):
 
 def _funding(rows, funding, start, end, perp_entry=None):
     total=Decimal('0')
+    if not funding or start>=end: return total
+    if isinstance(funding,FundingIndex): return funding.accrued(start,end,perp_entry)
     times=[r.time for r in rows]
     for f in funding:
         if start < f.settlement_time <= end:
@@ -83,6 +101,44 @@ def _mtm(rows,funding,trips,capital):
     for v in vals: peak=max(peak,v); dd=max(dd,peak-v)
     return vals,dd/capital
 
+def _trip_mtm(rows,funding,trip,leverage=1):
+    """Mark each segment; a reset banks the old segment and pays new entry costs."""
+    marks={}; bank=Decimal(0); entry=trip.entry_index
+    trigger=Decimal('1.5') if leverage==1 else Decimal('1.2')
+    limit_ratio=Decimal(2)-Decimal('.01') if leverage==1 else Decimal(1)+Decimal(1)/3-Decimal('.01')
+    for i in range(entry,trip.exit_index+1):
+        row=rows[i]
+        if row.masked:
+            marks[i]=marks.get(i-1,bank-ENTRY_COST)
+            continue
+        if i>entry:
+            if row.perp_high>=rows[entry].perp_close*limit_ratio:
+                marks[i]=trip.pnl; break
+            if row.perp_close>=rows[entry].perp_close*trigger:
+                bank+=_segment(rows,funding,entry,i)[0]
+                entry=i
+        e=rows[entry]
+        mark=bank+row.spot_close/e.spot_close-1+1-row.perp_close/e.perp_close
+        mark+=_funding(rows,funding,e.time,row.time,e.perp_close)-ENTRY_COST
+        marks[i]=trip.pnl if i==trip.exit_index else mark
+    return marks
+
+def _cell_mtm(rows,funding,trips,capital,leverage=1):
+    marks=[Decimal(0)]*len(rows); bank=Decimal(0); by_entry={t.entry_index:t for t in trips}
+    active=None; active_marks={}
+    for i in range(len(rows)):
+        if i in by_entry:
+            active=by_entry[i]; active_marks=_trip_mtm(rows,funding,active,leverage)
+        if active is not None and i in active_marks:
+            marks[i]=bank+active_marks[i]
+            if i==active.exit_index:
+                bank+=active.pnl; active=None
+        else: marks[i]=bank
+    peak=Decimal(0); drawdown=Decimal(0)
+    for value in marks:
+        peak=max(peak,value); drawdown=max(drawdown,peak-value)
+    return marks,drawdown/capital
+
 def _r0_mtm(rows,funding,trip,capital):
     vals=[]; bank=Decimal('0'); a=trip.entry_index; last=trip.exit_index
     for i in range(len(rows)):
@@ -101,6 +157,7 @@ def _r0_mtm(rows,funding,trip,capital):
 def run_rule(rows,funding,rule='R1',theta_in=Decimal('.0001'),phase_end=None,leverage=1):
     for r in rows: development_guard(r.time)
     last=len(rows)-1 if phase_end is None else phase_end
+    funding=FundingIndex(rows,funding) if not isinstance(funding,FundingIndex) else funding
     if rule=='R0':
         a=_valid(rows,0); trips=[simulate_trip(rows,funding,a,last,leverage=leverage)]
     else:
@@ -116,5 +173,5 @@ def run_rule(rows,funding,rule='R1',theta_in=Decimal('.0001'),phase_end=None,lev
                 trips.append(simulate_trip(rows,funding,open_i,i,leverage=leverage)); open_i=None
         if open_i is not None: trips.append(simulate_trip(rows,funding,open_i,last,leverage=leverage))
     capital=Decimal('2') if leverage==1 else Decimal(4)/Decimal(3)
-    mtm,dd=(_r0_mtm(rows,funding,trips[0],capital) if rule=='R0' and trips else _mtm(rows,funding,trips,capital))
+    mtm,dd=_cell_mtm(rows,funding,trips,capital,leverage)
     return RuleResult(trips,mtm,dd,sum((t.pnl for t in trips),Decimal('0')))

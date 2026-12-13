@@ -1,6 +1,6 @@
 import random
 from decimal import Decimal
-from .engine import simulate_trip
+from .engine import simulate_trip, FundingIndex
 def annualized_return(net,capital,hours): return net/capital*Decimal(8760)/Decimal(hours)
 def max_drawdown(values,capital):
     peak=values[0]; worst=Decimal('0')
@@ -26,8 +26,9 @@ def placement(phase,n,hours,seed):
         start=sum(gaps[:i+1])+sum(durations[:i]); out.append((start,start+d))
     return out
 def random_baseline(rows,funding,n,hours,seeds,leverage=1):
-    phase=len(rows)
+    phase=len(rows)-1
     if n*72>hours or hours>phase: return None
+    funding=FundingIndex(rows,funding) if not isinstance(funding,FundingIndex) else funding
     out=[]
     for seed in seeds:
         plan=placement(phase,n,hours,seed); trips=[]
