@@ -62,7 +62,7 @@ def build_snapshot(*, store: Path, stage0_manifest: Path, client: httpx.Client, 
                          "close_time": datetime.fromtimestamp(r["close_time_ms"] / 1000, UTC),
                          "open": r["open"], "high": r["high"], "low": r["low"], "close": r["close"],
                          "volume": r["volume_contracts"], "is_masked": datetime.fromtimestamp(r["open_time_ms"] / 1000, UTC).isoformat().replace("+00:00", "Z") in masked,
-                         "source_refs": r["sources"], "schema_version": 1})
+                         "source_refs": [r["source"]], "schema_version": 1})
         counts[spot] = len(got)
     data_path = staging / "spot_candles.parquet"
     pq.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), data_path, compression="zstd")
