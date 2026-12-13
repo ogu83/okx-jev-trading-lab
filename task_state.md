@@ -192,6 +192,10 @@ None. Waiting for Oguz.
 - **Cancelled:** 24/7 host for Stage 3+ (Mac Mini M4 vs VPS).
 
 ## Notes
+
+### Stage 1c draft (2026-12-13)
+
+Stage 1c funding carry is **Stage 1c draft, pending approval (2026-12-13)**. Added the spot snapshot extension, FC1 to FC4 slices, capability-map row, and synthetic-only PnL and gate contract. No code, network call, holdout read, or data computation was performed. The prior Stage 1b terminal stop remains historical and is an explicit approval question for reopening this final hypothesis.
 - Gate before any Jev spend: Stage 1 must show profit factor > 1.2 out of sample over >= 12 months net of fees, funding and slippage.
 
 ## Stage 1b pre-registration (2026-12-11)

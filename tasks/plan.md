@@ -155,6 +155,19 @@ DM6.3 and DM6.4 use synthetic fixtures only and can be developed alongside DM6.1
 | DM7.2 | Schema Version 2 direction-model registry and `1h`, `4h` and `8h` Round 3 runs | Approved DM7.1 checkpoint | Tests first for the pinned Schema Version 2 (`schema_version = 2`, 23-feature order) 3-horizon registry while preserving the Schema Version 1 registry; `preflight` plus network-blocked `run` and offline replay for `1h`, `4h` and `8h` into `runs/stage-1/direction-model-v2-{1h,4h,8h}{,-replay}` (`3` Round 3 configurations, `68` fits each, `204` fits total, pinned approved DM7 spec commit, label-free `holdout.parquet`). **Checkpoint:** verify manifests, `68/68` fits per horizon, Parquet SHA-256 digests and label-free holdout schemas before DM7.3. |
 | DM7.3 | Round 3 development strategy evaluation and terminal development verdict | Approved DM7.2 checkpoint | Tests first for Round 3 pinned v2 artifact registry, `development_round = 3`, `DM7_ROUND_FAIL` status and `stage1_terminal_verdict = "Stage 1 FAIL (development budget 3/3 exhausted)"` on non-eligible Round 3 outcomes while preserving DM6 Round 2 tests; network-blocked `evaluate-development` primary and offline replay to `runs/stage-1/strategy-evaluation-dm7-dev{,-replay}`. **STOP:** if `ELIGIBLE`, await Oguz's decision on one-time holdout scoring; if `DM7_ROUND_FAIL` or `INCONCLUSIVE`, record `Stage 1 FAIL (development budget 3/3 exhausted)` with holdout never scored. |
 
+## Stage 1c funding carry plan
+
+**Stage 1c draft, pending approval (2026-12-13).** Implement only after approval of [SPEC-funding-carry.md](../SPEC-funding-carry.md).
+
+| Order | Slice | Depends on | Review evidence |
+|---|---|---|---|
+| FC1 | Spot data | Approved spec | Spot snapshot manifest, verification, outage mask, checksums, and offline replay |
+| FC2 | Carry engine | FC1 contract | Synthetic four-fill costs, funding interval, basis PnL, capital, MTM, liquidation, and 1x/3x tests |
+| FC3 | Benchmarks and gates | FC2 | Synthetic R0/R1 grid, 72h hold, selection, random timing, hurdle, drawdown, liquidation, and fallback tests |
+| FC4 | Development run and replay | FC1, FC2, FC3, Oguz approval | One pre-holdout run plus replay, immutable report, and unopened holdout |
+
+Every slice is **Stage 1c draft, pending approval (2026-12-13)**. No slice authorizes network access or real-data computation.
+
 ## Stage 1b meta-labeling plan
 
 **Stage 1b closed FAIL on 2026-12-11.** Oguz approved the [meta-labeling spec](../SPEC-meta-labeling.md) with the relative cut-off amendment and initially authorized ML1 and ML2. The plan called for tests in separate commits before implementation, offline development and separate authorization for ML6. The holdout remains sealed and unscored.
