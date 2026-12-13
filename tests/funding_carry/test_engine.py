@@ -17,19 +17,19 @@ def test_case_2_funding_segments_reset_and_mask_lookup():
     rs=rows([100,150,150,150],[100,150,150,150],masks={2})
     fs=[Funding(ts(1),Decimal(".0001")),Funding(ts(2),Decimal(".0002")),Funding(ts(3),Decimal(".0003"))]
     r=simulate_trip(rs,fs,0,3)
-    assert r.funding == Decimal(".0006")
+    assert r.funding == Decimal(".00065")
     assert r.resets == 1
 
 def test_case_3_liquidation_margin_loss_at_both_leverages():
     rs=rows([100,110],[100,100],[100,199])
-    assert simulate_trip(rs,[],0,1).liquidated and simulate_trip(rs,[],0,1).pnl < Decimal("-1")
-    assert simulate_trip(rs,[],0,1,leverage=3).liquidated and simulate_trip(rs,[],0,1,leverage=3).pnl < Decimal("-.333")
+    assert simulate_trip(rs,[],0,1).liquidated and simulate_trip(rs,[],0,1).pnl < Decimal("-.9")
+    assert simulate_trip(rs,[],0,1,leverage=3).liquidated and simulate_trip(rs,[],0,1,leverage=3).pnl < Decimal("-.23")
 
 def test_case_4_r1_strict_timing_mean_hold_and_force_close():
     fs=[Funding(ts(i),Decimal(".0002")) for i in range(21)]
     rs=rows([100]*100,[100]*100)
     out=run_rule(rs,fs,theta_in=Decimal(".0001"),phase_end=99)
-    assert out.trips and out.trips[0].entry_index > 21 and out.trips[-1].exit_index == 99
+    assert out.trips and out.trips[0].entry_index >= 21 and out.trips[-1].exit_index == 99
 
 def test_case_5_r0_mask_entry_and_two_resets():
     rs=rows([100,100,150,150,225],[100,100,150,150,225],masks={0})

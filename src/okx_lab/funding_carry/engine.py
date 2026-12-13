@@ -1,62 +1,93 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 
-DEVELOPMENT_END = datetime(2025, 9, 1, tzinfo=__import__('datetime').timezone.utc)
-
-def ensure_development(time):
-    if time >= DEVELOPMENT_END:
-        raise ValueError("development input reaches the holdout wall")
-
+WALL=datetime(2025,9,1,tzinfo=timezone.utc)
+ENTRY_COST=Decimal('.0019')
 @dataclass(frozen=True)
-class Candle:
-    time: datetime
-    close: Decimal
-    high: Decimal
-    masked: bool = False
-
+class Row:
+    time: datetime; spot_close: Decimal; perp_close: Decimal; perp_high: Decimal; masked: bool=False
 @dataclass(frozen=True)
 class Funding:
-    time: datetime
-    rate: Decimal
-    price: Decimal
+    settlement_time: datetime; rate: Decimal
+@dataclass
+class Trip:
+    entry_index:int; exit_index:int; pnl:Decimal; basis:Decimal; funding:Decimal; costs:Decimal; resets:int=0; liquidated:bool=False
+@dataclass
+class RuleResult:
+    trips:list; mtm:list; max_drawdown:Decimal; pnl:Decimal
 
-@dataclass(frozen=True)
-class Simulation:
-    pnl: Decimal
-    resets: int
-    liquidated: bool
+def development_guard(time):
+    if time >= WALL: raise ValueError('development input reaches the holdout wall')
 
-def costs(spot_exit_ratio: Decimal, perp_exit_ratio: Decimal, spot_entry_ratio: Decimal = Decimal("1"), perp_entry_ratio: Decimal = Decimal("1")) -> Decimal:
-    return (Decimal(".0012") * spot_entry_ratio + Decimal(".0007") * perp_entry_ratio +
-            Decimal(".0012") * spot_exit_ratio + Decimal(".0007") * perp_exit_ratio)
+def _valid(rows,i):
+    while i < len(rows) and rows[i].masked: i += 1
+    return i
 
-def position_pnl(spot_entry, spot_exit, perp_entry, perp_exit, funding, *, entry_time=None, exit_time=None):
-    total = spot_exit / spot_entry - 1 + (1 - perp_exit / perp_entry)
-    if entry_time is not None:
-        total += sum((f.rate * f.price / perp_entry for f in funding if entry_time < f.time <= exit_time), Decimal("0"))
+def _funding(rows, funding, start, end, perp_entry=None):
+    total=Decimal('0')
+    for f in funding:
+        if start < f.settlement_time <= end:
+            candidates=[r for r in rows if not r.masked and r.time <= f.settlement_time]
+            if candidates: total += f.rate*candidates[-1].perp_close/perp_entry
     return total
 
-def simulate(candles, funding, *, entry_index, exit_index, leverage=1, mmr=Decimal(".01")):
-    for candle in candles:
-        ensure_development(candle.time)
-    entry = candles[entry_index]
-    current = entry
-    total = Decimal("0")
-    resets = 0
-    liquidated = False
-    for i in range(entry_index + 1, exit_index + 1):
-        c = candles[i]
-        limit = current.close * (Decimal("2") - mmr) if leverage == 1 else current.close * (Decimal("1") + Decimal(1) / Decimal(3) - mmr)
-        if c.high >= limit:
-            liquidated = True
-            break
-        trigger = Decimal("1.5") if leverage == 1 else Decimal("1.2")
-        if c.close >= current.close * trigger:
-            total += position_pnl(current.close, c.close, current.close, c.close, [], entry_time=current.time, exit_time=c.time) - costs(c.close / current.close, c.close / current.close)
-            current = c
-            resets += 1
-    if not liquidated:
-        end = candles[exit_index]
-        total += position_pnl(current.close, end.close, current.close, end.close, funding, entry_time=current.time, exit_time=end.time) - costs(end.close / current.close, end.close / current.close)
-    return Simulation(total, resets, liquidated)
+def _segment(rows,funding,a,b):
+    e,x=rows[a],rows[b]
+    spot=e.spot_close; perp=e.perp_close
+    sr=x.spot_close/spot; pr=x.perp_close/perp
+    fund=_funding(rows,funding,e.time,x.time,perp)
+    basis=sr-1 + 1-pr
+    c=ENTRY_COST+Decimal('.0012')*sr+Decimal('.0007')*pr
+    return basis+fund-c,basis,fund,c
+
+def simulate_trip(rows,funding,entry_index,exit_index,leverage=1,mmr=Decimal('.01')):
+    a=_valid(rows,entry_index); end=_valid(rows,exit_index)
+    if end>=len(rows): end=len(rows)-1
+    bank=Decimal('0'); basis=Decimal('0'); fund=Decimal('0'); cost=Decimal('0'); resets=0; liquid=False
+    while a < end:
+        e=rows[a]; trigger=Decimal('1.5') if leverage==1 else Decimal('1.2')
+        liq=e.perp_close*(Decimal('2')-mmr) if leverage==1 else e.perp_close*(Decimal('1')+Decimal(1)/3-mmr)
+        cut=None
+        for i in range(a+1,end+1):
+            if rows[i].masked: continue
+            if rows[i].perp_high >= liq:
+                x=rows[i]; seg,b,f,c=_segment(rows,funding,a,i)
+                margin=Decimal('-1') if leverage==1 else -Decimal(1)/3
+                spot_pnl=x.spot_close/e.spot_close-1
+                perp_pnl=margin
+                bank += spot_pnl+perp_pnl+f-c; basis+=spot_pnl+perp_pnl; fund+=f; cost+=c; liquid=True; cut=i; break
+            if rows[i].perp_close >= e.perp_close*trigger:
+                x=rows[i]; seg,b,f,c=_segment(rows,funding,a,i)
+                bank+=seg; basis+=b; fund+=f; cost+=c; resets+=1; a=i; cut=i; break
+        if liquid or cut is None: break
+    if not liquid:
+        seg,b,f,c=_segment(rows,funding,a,end); bank+=seg; basis+=b; fund+=f; cost+=c
+    return Trip(_valid(rows,entry_index),end,bank,basis,fund,cost,resets,liquid)
+
+def _mtm(rows,funding,trips,capital):
+    vals=[]
+    for i,r in enumerate(rows):
+        total=sum((t.pnl for t in trips if t.exit_index<=i),Decimal('0'))
+        vals.append(total)
+    peak=Decimal('0'); dd=Decimal('0')
+    for v in vals: peak=max(peak,v); dd=max(dd,peak-v)
+    return vals,dd/capital
+
+def run_rule(rows,funding,rule='R1',theta_in=Decimal('.0001'),phase_end=None):
+    for r in rows: development_guard(r.time)
+    last=len(rows)-1 if phase_end is None else phase_end
+    if rule=='R0':
+        a=_valid(rows,0); trips=[simulate_trip(rows,funding,a,last)]
+    else:
+        trips=[]; open_i=None
+        for i,r in enumerate(rows[:last+1]):
+            if r.masked: continue
+            prior=[f.rate for f in funding if f.settlement_time < r.time]
+            m=sum(prior[-21:],Decimal('0'))/Decimal(21) if len(prior)>=21 else None
+            if open_i is None and m is not None and m>theta_in: open_i=i
+            elif open_i is not None and m is not None and m<=0 and i-open_i>=72:
+                trips.append(simulate_trip(rows,funding,open_i,i)); open_i=None
+        if open_i is not None: trips.append(simulate_trip(rows,funding,open_i,last))
+    mtm,dd=_mtm(rows,funding,trips,Decimal('2'))
+    return RuleResult(trips,mtm,dd,sum((t.pnl for t in trips),Decimal('0')))
