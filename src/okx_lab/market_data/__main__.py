@@ -44,7 +44,6 @@ def main(argv: list[str] | None = None) -> None:
         return
     try:
         if args.command == "spot-fetch":
-            import httpx
             from okx.PublicData import PublicAPI
             with PublicAPI(flag="0") as client:
                 manifest = build_snapshot(store=args.store, stage0_manifest=args.stage0_manifest, client=client)
