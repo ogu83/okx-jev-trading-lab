@@ -23,7 +23,7 @@ def test_reset_and_liquidation():
     result = simulate(candles, [], entry_index=0, exit_index=3, mmr=Decimal(".01"))
     assert result.resets == 1
     assert not result.liquidated
-    candles[2] = Candle(t(2), Decimal("1.9"), Decimal("1.99"))
+    candles[1] = Candle(t(1), Decimal("1"), Decimal("1.99"))
     assert simulate(candles, [], entry_index=0, exit_index=3, mmr=Decimal(".01")).liquidated
 
 def test_three_x_reset_and_liquidation():
