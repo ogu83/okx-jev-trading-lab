@@ -16,7 +16,7 @@ def test_F1_mtm_exact_across_reset():
     assert x.max_drawdown==Decimal('.013325')
 
 def test_F2_R1_waits_for_settlement_decision_and_strict_entry():
-    rs=flat()
+    rs=flat(mask={164})
     fs=[Funding(ts(3+8*k),Decimal('.0002') if k<=20 else Decimal('-.01')) for k in range(37)]
     assert run_rule(rs,fs,theta_in=Decimal('.0001'),phase_end=300).trips[0].entry_index==165
     assert run_rule(rs,fs,theta_in=Decimal('.0001'),phase_end=300).trips[0].exit_index==244

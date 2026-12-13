@@ -83,6 +83,21 @@ def _mtm(rows,funding,trips,capital):
     for v in vals: peak=max(peak,v); dd=max(dd,peak-v)
     return vals,dd/capital
 
+def _r0_mtm(rows,funding,trip,capital):
+    vals=[]; bank=Decimal('0'); a=trip.entry_index; last=trip.exit_index
+    for i in range(len(rows)):
+        if i<a: vals.append(Decimal('0')); continue
+        if rows[i].masked: vals.append(bank); continue
+        if i<last and rows[i].perp_close>=rows[a].perp_close*Decimal('1.5'):
+            b,_,_,_= _segment(rows,funding,a,i); bank+=b; a=i
+        j=i
+        while j>a and rows[j].masked: j-=1
+        e=rows[a]; sr=rows[j].spot_close/e.spot_close-1; pr=1-rows[j].perp_close/e.perp_close
+        vals.append(trip.pnl if i==last else bank+sr+pr-ENTRY_COST+_funding(rows,funding,e.time,rows[j].time,e.perp_close))
+    peak=Decimal('0'); dd=Decimal('0')
+    for v in vals: peak=max(peak,v); dd=max(dd,peak-v)
+    return vals,dd/capital
+
 def run_rule(rows,funding,rule='R1',theta_in=Decimal('.0001'),phase_end=None,leverage=1):
     for r in rows: development_guard(r.time)
     last=len(rows)-1 if phase_end is None else phase_end
@@ -90,7 +105,7 @@ def run_rule(rows,funding,rule='R1',theta_in=Decimal('.0001'),phase_end=None,lev
         a=_valid(rows,0); trips=[simulate_trip(rows,funding,a,last,leverage=leverage)]
     else:
         trips=[]; open_i=None
-        decisions={next((j for j in range(i+1,last+1) if not rows[j].masked),None) for i,_ in enumerate(funding)}
+        decisions={next((j for j in range(bisect_right([x.time for x in rows],f.settlement_time),last+1) if not rows[j].masked),None) for f in funding if f.settlement_time <= rows[last].time}
         for i,r in enumerate(rows[:last+1]):
             if r.masked: continue
             if i not in decisions: continue
@@ -101,5 +116,5 @@ def run_rule(rows,funding,rule='R1',theta_in=Decimal('.0001'),phase_end=None,lev
                 trips.append(simulate_trip(rows,funding,open_i,i,leverage=leverage)); open_i=None
         if open_i is not None: trips.append(simulate_trip(rows,funding,open_i,last,leverage=leverage))
     capital=Decimal('2') if leverage==1 else Decimal(4)/Decimal(3)
-    mtm,dd=_mtm(rows,funding,trips,capital)
+    mtm,dd=(_r0_mtm(rows,funding,trips[0],capital) if rule=='R0' and trips else _mtm(rows,funding,trips,capital))
     return RuleResult(trips,mtm,dd,sum((t.pnl for t in trips),Decimal('0')))

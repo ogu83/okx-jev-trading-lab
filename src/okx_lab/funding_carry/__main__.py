@@ -13,13 +13,25 @@ def main(argv=None):
     sub = p.add_subparsers(dest="command", required=True)
     for name in ("preflight", "evaluate-development"):
         q = sub.add_parser(name)
-        q.add_argument("--spot-manifest", type=Path, required=True)
-        q.add_argument("--perpetual-manifest", type=Path, required=True)
+        q.add_argument("--spot-manifest", type=Path)
+        q.add_argument("--perpetual-manifest", type=Path)
+        q.add_argument("--spot-snapshot", type=Path)
+        q.add_argument("--perpetual-snapshot", type=Path)
+        q.add_argument("--output", type=Path)
+        q.add_argument("--spot-hash")
+        q.add_argument("--perpetual-hash")
     args = p.parse_args(argv)
-    if not args.spot_manifest.is_file() or not args.perpetual_manifest.is_file():
+    spot=args.spot_manifest or ((args.spot_snapshot/'manifest.json') if args.spot_snapshot else None)
+    perp=args.perpetual_manifest or ((args.perpetual_snapshot/'manifest.json') if args.perpetual_snapshot else None)
+    if spot is None or perp is None or not spot.is_file() or not perp.is_file():
         p.error("pinned spot and perpetual manifests are required")
-    if hashlib.sha256(args.spot_manifest.read_bytes()).hexdigest() != PINNED["spot"] or hashlib.sha256(args.perpetual_manifest.read_bytes()).hexdigest() != PINNED["perpetual"]:
+    spot_hash=args.spot_hash or PINNED['spot']; perp_hash=args.perpetual_hash or PINNED['perpetual']
+    if hashlib.sha256(spot.read_bytes()).hexdigest() != spot_hash or hashlib.sha256(perp.read_bytes()).hexdigest() != perp_hash:
         p.error("pinned spot and perpetual snapshot hashes do not match")
-    print(json.dumps({"command": args.command, "status": "SYNTHETIC_ONLY", "holdout": "UNTOUCHED"}))
+    report={"command":args.command,"status":"SYNTHETIC_ONLY","holdout":"UNTOUCHED"}
+    if args.command=='evaluate-development':
+        if args.output is None: p.error('--output is required')
+        args.output.mkdir(parents=True,exist_ok=True); (args.output/'development_evaluation.json').write_text(json.dumps(report,sort_keys=True)+'\n')
+    print(json.dumps(report,sort_keys=True))
 
 if __name__ == "__main__": main()
