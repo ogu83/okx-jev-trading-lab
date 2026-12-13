@@ -199,6 +199,8 @@ Stage 1c funding carry is **approved by Oguz (2026-12-13)** as the final hypothe
 
 Approved spec commit: `6da335f60af60ebcff0909122d5d35bb01965b34`.
 
+FC2 pin (2026-12-13): the frozen BTC-USDT-SWAP and ETH-USDT-SWAP instrument responses have no maintenance-margin tier or `mmr` field. Use conservative `mmr = 1%` for both swaps, as the fallback specified in `SPEC-funding-carry.md`. FC1 applied the perpetual mask to spot candles because the carry requires both legs; spot source rows were retained and the 11 masked hours are consumer availability masks, not a claim that spot was absent.
+
 ### FC1 spot data checkpoint (2026-12-13)
 
 FC1 tests-first commit: `17b99f4`. Implementation commits: `1ad200b` and `6108e86`, with fix `99ffbad` and CLI/mask fix `09f1ecc`. Public unsigned OKX spot acquisition completed into `data/okx/snapshots/stage-0-spot`; offline verification passed at `runs/stage-1c/spot-verify.json`. Manifest SHA-256 is `b8fd1bfb6c899623679bf957d3638feffe0a68a6a14bc4305d4200aa1407ebd8`. Row counts are `41,779` for BTC-USDT and `41,779` for ETH-USDT. Each has `11` masked hours and `0` missing hours, matching the perpetual December 2022 halt mask. Full suite: `229 passed, 4 skipped`. No carry PnL, basis statistic, or funding statistic was computed.
