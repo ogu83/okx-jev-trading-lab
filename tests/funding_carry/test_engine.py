@@ -1,32 +1,45 @@
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import pytest
+from okx_lab.funding_carry.engine import Row, Funding, simulate_trip, run_rule, development_guard
 
-from okx_lab.funding_carry.engine import Candle, Funding, costs, position_pnl, simulate
+U=timezone.utc
+def ts(i): return datetime(2025,1,1,tzinfo=U)+timedelta(hours=i)
+def rows(spots, perps, highs=None, masks=None):
+    highs=highs or perps; masks=masks or set()
+    return [Row(ts(i),Decimal(str(s)),Decimal(str(p)),Decimal(str(h)),i in masks) for i,(s,p,h) in enumerate(zip(spots,perps,highs))]
 
-UTC = timezone.utc
-def t(h): return datetime(2025, 1, 1, tzinfo=UTC) + timedelta(hours=h)
+def test_case_1_basis_exact():
+    r=simulate_trip(rows([100,110],[100,112]),[],0,1)
+    assert r.basis == Decimal("-.02")
 
-def test_linear_short_and_basis():
-    assert position_pnl(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("2"), []) == Decimal("-1")
-    assert position_pnl(Decimal("1"), Decimal("2"), Decimal("1"), Decimal("2"), []) == Decimal("0")
+def test_case_2_funding_segments_reset_and_mask_lookup():
+    rs=rows([100,150,150,150],[100,150,150,150],masks={2})
+    fs=[Funding(ts(1),Decimal(".0001")),Funding(ts(2),Decimal(".0002")),Funding(ts(3),Decimal(".0003"))]
+    r=simulate_trip(rs,fs,0,3)
+    assert r.funding == Decimal(".0006")
+    assert r.resets == 1
 
-def test_funding_scaling_boundaries_and_negative_rate():
-    f = [Funding(t(0), Decimal(".0001"), Decimal("1")), Funding(t(1), Decimal(".0001"), Decimal("1.1")), Funding(t(2), Decimal("-.0001"), Decimal("1"))]
-    assert position_pnl(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("1"), f, entry_time=t(1), exit_time=t(2)) == Decimal("-.0001")
-    assert position_pnl(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("1"), f, entry_time=t(0), exit_time=t(2)) == Decimal(".00001")
+def test_case_3_liquidation_margin_loss_at_both_leverages():
+    rs=rows([100,110],[100,100],[100,199])
+    assert simulate_trip(rs,[],0,1).liquidated and simulate_trip(rs,[],0,1).pnl < Decimal("-1")
+    assert simulate_trip(rs,[],0,1,leverage=3).liquidated and simulate_trip(rs,[],0,1,leverage=3).pnl < Decimal("-.333")
 
-def test_costs_on_fill_notional():
-    assert costs(Decimal("1.2"), Decimal("1.2")) == Decimal(".00418")
+def test_case_4_r1_strict_timing_mean_hold_and_force_close():
+    fs=[Funding(ts(i),Decimal(".0002")) for i in range(21)]
+    rs=rows([100]*100,[100]*100)
+    out=run_rule(rs,fs,theta_in=Decimal(".0001"),phase_end=99)
+    assert out.trips and out.trips[0].entry_index > 21 and out.trips[-1].exit_index == 99
 
-def test_reset_and_liquidation():
-    candles = [Candle(t(i), Decimal("1.5") if i == 1 else Decimal("1"), Decimal("1.5") if i == 1 else Decimal("1")) for i in range(4)]
-    result = simulate(candles, [], entry_index=0, exit_index=3, mmr=Decimal(".01"))
-    assert result.resets == 1
-    assert not result.liquidated
-    candles[1] = Candle(t(1), Decimal("1"), Decimal("1.99"))
-    assert simulate(candles, [], entry_index=0, exit_index=3, mmr=Decimal(".01")).liquidated
+def test_case_5_r0_mask_entry_and_two_resets():
+    rs=rows([100,100,150,150,225],[100,100,150,150,225],masks={0})
+    out=run_rule(rs,[],rule="R0",phase_end=4)
+    assert out.trips[0].entry_index==1 and out.trips[0].resets==2
 
-def test_three_x_reset_and_liquidation():
-    candles = [Candle(t(0), Decimal("1"), Decimal("1")), Candle(t(1), Decimal("1.2"), Decimal("1.2")), Candle(t(2), Decimal("1"), Decimal("1"))]
-    result = simulate(candles, [], entry_index=0, exit_index=2, leverage=3, mmr=Decimal(".01"))
-    assert result.resets == 1
+def test_case_6_mtm_drawdown_carries_mask():
+    rs=rows([100,90,90,100],[100,90,90,100],masks={2})
+    out=run_rule(rs,[],rule="R0",phase_end=3)
+    assert out.max_drawdown > 0
+
+def test_case_9_development_wall():
+    with pytest.raises(ValueError): development_guard(datetime(2025,9,1,tzinfo=U))
