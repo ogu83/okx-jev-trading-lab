@@ -16,7 +16,7 @@ def test_funding_scaling_boundaries_and_negative_rate():
     assert position_pnl(Decimal("1"), Decimal("1"), Decimal("1"), Decimal("1"), f, entry_time=t(0), exit_time=t(2)) == Decimal(".00001")
 
 def test_costs_on_fill_notional():
-    assert costs(Decimal("1"), Decimal("1.2"), Decimal("1"), Decimal("1.2")) == Decimal(".00428")
+    assert costs(Decimal("1.2"), Decimal("1.2")) == Decimal(".00418")
 
 def test_reset_and_liquidation():
     candles = [Candle(t(i), Decimal("1.5") if i == 1 else Decimal("1"), Decimal("1.5") if i == 1 else Decimal("1")) for i in range(4)]
