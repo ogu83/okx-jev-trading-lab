@@ -207,6 +207,8 @@ FC1 tests-first commit: `17b99f4`. Implementation commits: `1ad200b` and `6108e8
 
 ### FC2 and FC3 synthetic checkpoint (2026-12-13)
 
+Prompt 22 review correction: tests-first commits `06ff42e` and `3396946` precede implementation `6a59b27`. G1-G5 fail on `8029958` in a scratch worktree and pass with the new segment-aware MTM, 240-hour random phase for 241 rows, shared two-pair verdict with R0 fallback, both 1x and 3x rule reports, and synthetic snapshot CLI evaluation. The 31,000-row, two-pair, 50-seed slow test completed in 43.70s. The remaining default full suite passed with 254 tests, 4 skips and 2 slow deselections. No real-data evaluation was run; FC4 still awaits review.
+
 Tests-first final fixtures: `78aeebd`; final implementation: `f113f98`. The final engine includes reset-aware MTM, exact random placement, pure two-pair verdict logic, 3x reporting, deterministic string reports, and injectable CLI snapshot/hash checks. A 31,000-row synthetic benchmark covering R0, three R1 cells, and 50 baselines completed in `26.636s`. Full suite: `249 passed, 5 skipped`. No real-data computation, network call, PnL, basis, or funding statistic was performed.
 - Gate before any Jev spend: Stage 1 must show profit factor > 1.2 out of sample over >= 12 months net of fees, funding and slippage.
 
