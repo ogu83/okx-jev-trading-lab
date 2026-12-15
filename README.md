@@ -94,4 +94,4 @@ Research only, not financial advice. Nothing here is a recommendation to trade.
 
 ## License
 
-TODO: choose a license before making the repo public.
+[MIT](LICENSE).
