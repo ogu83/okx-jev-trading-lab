@@ -283,14 +283,14 @@ None. Project stopped by Oguz on 2026-12-11.
 
 ## Stage 1c funding carry tasks (approved)
 
-**Stage 1c approved by Oguz (2026-12-13).** FC1 is authorized for public unsigned spot acquisition only. No carry PnL or funding statistic computation is authorized.
+**Stage 1c closed FAIL (2026-12-15).** FC4 was independently verified in `agent_prompt_24.md`. No further experiments; holdout remains unread.
 
-- [ ] **FC1 spot data:** acquire hourly BTC-USDT and ETH-USDT spot candles into `data/okx/snapshots/stage-0-spot` using existing verification, outage-mask, manifest, checksum, atomic publication, and replay rules.
+- [x] **FC1 spot data:** hourly BTC-USDT and ETH-USDT spot candles published in `data/okx/snapshots/stage-0-spot` and verified offline.
 - [x] **FC2 carry engine:** approved by reviewer in `agent_prompt_23.md` after synthetic verification.
 - [x] **FC3 benchmarks and gates:** approved by reviewer in `agent_prompt_23.md` after synthetic verification.
-- [x] **FC4 development run and replay:** one offline primary and one replay completed byte-identically; development verdict `Stage 1c FAIL`, holdout unopened. Pending independent review.
+- [x] **FC4 development run and replay:** one offline primary and one replay completed byte-identically; independent review accepted `Stage 1c FAIL` in `agent_prompt_24.md`. Holdout unopened.
 
-All four items are **Stage 1c approved by Oguz (2026-12-13)**. Never read holdout rows for analysis.
+Stage 1c is closed. No reruns, new cells or threshold changes are authorized.
 
 ## Stage 1b meta-labeling tasks
 

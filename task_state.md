@@ -168,7 +168,7 @@ Pinned the approved Schema Version 2 dataset digests in `SPEC-direction-model.md
 
 ## Next step
 
-None. Waiting for Oguz.
+All research stages closed FAIL. Awaiting Oguz's decision on publishing the repo. No further experiments.
 
 ## DM7.3 final development strategy evaluation (2026-12-11)
 
@@ -211,7 +211,11 @@ FC2 and FC3 approved by the reviewer in `agent_prompt_23.md` (2026-12-13). Oguz 
 
 ### FC4 development result (2026-12-15)
 
-At approved code commit `a8ef7cc`, offline preflight passed. The primary ran 15:33:49.272735 to 15:34:45.546258 UTC; the replay ran 15:35:10.751993 to 15:36:05.252122 UTC. Both `development_evaluation.json` files are byte-identical, SHA-256 `5869c18a2059e86b0c0d6429e024496d0f6e7a7ce9a04db925ef71cefc3f714d`. The selected R1 cell is `R1:0.0001`; the verdict candidate is `R0`, with `Stage 1c FAIL` and failing gates `BTC:hurdle`, `ETH:hurdle`. No liquidation was reported. The 3x results are informational only. The 343 protected pre-existing files matched before and after (aggregate SHA-256 `44a4b5c18e21e986fe1b00cb4c3f15e0aa0feee9958e813e4a47566dfb7aed62`). Full `pytest -q`: `255 passed, 5 skipped`. Holdout remains unopened. Await independent reviewer verification before treating the outcome as final.
+At approved code commit `a8ef7cc`, offline preflight passed. The primary ran 15:33:49.272735 to 15:34:45.546258 UTC; the replay ran 15:35:10.751993 to 15:36:05.252122 UTC. Both `development_evaluation.json` files are byte-identical, SHA-256 `5869c18a2059e86b0c0d6429e024496d0f6e7a7ce9a04db925ef71cefc3f714d`. The selected R1 cell is `R1:0.0001`; the verdict candidate is `R0`, with `Stage 1c FAIL` and failing gates `BTC:hurdle`, `ETH:hurdle`. No liquidation was reported. The 3x results are informational only. The 343 protected pre-existing files matched before and after (aggregate SHA-256 `44a4b5c18e21e986fe1b00cb4c3f15e0aa0feee9958e813e4a47566dfb7aed62`). Full `pytest -q`: `255 passed, 5 skipped`. Holdout remains unopened.
+
+### Stage 1c closed FAIL (2026-12-15)
+
+Independent review in `agent_prompt_24.md` accepted FC4 and the terminal verdict. R0 at 1x returned 2.95% annualized on BTC and 2.62% on ETH, below the 5% hurdle on each pair. The informational 3x sensitivity returned 4.05% on BTC and 3.16% on ETH. A small R1:0.0001 decision-boundary difference in the independent recomputation did not affect the candidate or verdict; no further investigation or experiment is authorized. The holdout remains unread.
 
 Prompt 22 review correction: tests-first commits `06ff42e` and `3396946` precede implementation `6a59b27`. G1-G5 fail on `8029958` in a scratch worktree and pass with the new segment-aware MTM, 240-hour random phase for 241 rows, shared two-pair verdict with R0 fallback, both 1x and 3x rule reports, and synthetic snapshot CLI evaluation. The 31,000-row, two-pair, 50-seed slow test completed in 43.70s. The remaining default full suite passed with 254 tests, 4 skips and 2 slow deselections. No real-data evaluation was run; FC4 still awaits review.
 

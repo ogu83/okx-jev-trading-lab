@@ -1,8 +1,8 @@
 # OKX Jev Trading Lab
 
-## Stopped 2026-12-11
+## Research closed 2026-12-15
 
-**Stage 1 FAIL and Stage 1b FAIL.** The holdout remains sealed and unscored.
+**Stage 1, Stage 1b and Stage 1c closed FAIL.** The holdout remains sealed and unscored.
 
 [Stage 1b closeout](docs/stage-1b-closeout.md) | [Stage 1b spec](SPEC-meta-labeling.md) | [Stage 1 closeout](docs/stage-1-closeout.md) | [Stage 1b lessons learned](docs/lessons-learned.md#stage-1b-meta-labeling)
 
@@ -17,6 +17,7 @@ See [IDEA.md](IDEA.md) for the motivation and evidence and [SPEC.md](SPEC.md) fo
 | 0. Data | Production candles and realized funding for both swaps from 2022-03 to 2026-12, gap-checked, with an outage mask | **Passed** (snapshot `stage-0-first`) |
 | 1. Model | CatBoost, purged walk-forward CV, net of costs, against buy-and-hold and a coin-flip baseline | **Failed** after 3 development rounds |
 | 1b. Meta-labeling | Deterministic side with a CatBoost trade filter | **Failed** after 1 development round |
+| 1c. Funding carry | Equal-notional long spot, short perpetual | **Failed**: R0 annualized 2.95% BTC / 2.62% ETH vs 5% hurdle |
 | 2. Engine | NautilusTrader backtest of the Stage 1 strategy | Cancelled |
 | 3. Demo | OKX demo trading, A/B test with and without the Jev gate | Cancelled |
 | 4. Live | Small live allocation, with explicit approval only | Cancelled |
