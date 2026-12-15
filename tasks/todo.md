@@ -288,7 +288,7 @@ None. Project stopped by Oguz on 2026-12-11.
 - [ ] **FC1 spot data:** acquire hourly BTC-USDT and ETH-USDT spot candles into `data/okx/snapshots/stage-0-spot` using existing verification, outage-mask, manifest, checksum, atomic publication, and replay rules.
 - [x] **FC2 carry engine:** approved by reviewer in `agent_prompt_23.md` after synthetic verification.
 - [x] **FC3 benchmarks and gates:** approved by reviewer in `agent_prompt_23.md` after synthetic verification.
-- [ ] **FC4 development run and replay:** after approval and FC checkpoints, run exactly one pre-holdout evaluation and one offline replay; record the verdict and leave the holdout unopened.
+- [x] **FC4 development run and replay:** one offline primary and one replay completed byte-identically; development verdict `Stage 1c FAIL`, holdout unopened. Pending independent review.
 
 All four items are **Stage 1c approved by Oguz (2026-12-13)**. Never read holdout rows for analysis.
 
