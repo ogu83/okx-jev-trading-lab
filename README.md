@@ -1,42 +1,49 @@
-# OKX Jev Trading Lab
+# OKX Jev Trading Lab: three honest attempts to beat crypto futures
 
-## Research closed 2026-12-15
+A research lab that tested three trading hypotheses on OKX BTC and ETH perpetual swaps, with every rule fixed before any result was seen. **All three failed.** This repo publishes the failures, the method and the code, because an honest negative result is more useful than another backtest that "makes 300%".
 
-**Stage 1, Stage 1b and Stage 1c closed FAIL.** The holdout remains sealed and unscored.
+## Results
 
-[Stage 1b closeout](docs/stage-1b-closeout.md) | [Stage 1b spec](SPEC-meta-labeling.md) | [Stage 1 closeout](docs/stage-1-closeout.md) | [Stage 1b lessons learned](docs/lessons-learned.md#stage-1b-meta-labeling)
+| Stage | Hypothesis | Best result | Gate | Verdict |
+|---|---|---|---|---|
+| 1 | CatBoost predicts direction at 1h, 4h and 8h (3 development rounds) | Gross profit factor about 1.15; best net profit factor 0.99 | Net PF above 1.2, beat buy-and-hold, beat 951 of 1,000 coin flips | **FAIL** |
+| 1b | Meta-labeling: a momentum rule picks the side, CatBoost filters trades | ETH net PF 1.08 (+1,304 bp), beat 943 of 1,000 coin flips | Same, plus beat the rule alone | **FAIL** |
+| 1c | Funding carry: long spot, short perpetual, delta neutral | 2.95% a year (BTC), 2.62% (ETH), max drawdown under 1.4% | Above 5% a year, drawdown under 10% | **FAIL** |
 
-Research lab for a trading strategy on OKX USDT perpetual swaps (BTC-USDT-SWAP, ETH-USDT-SWAP). A CatBoost model predicts the trade direction. Jev (TypeSafe AI System One) is planned as a regime and news gate, never as the direction oracle. The project moves through staged gates, and no real money is at risk until every earlier gate passes.
+What the numbers say:
 
-See [IDEA.md](IDEA.md) for the motivation and evidence and [SPEC.md](SPEC.md) for the capability map. The module contracts are in the `SPEC-*.md` files.
+- **There is a small directional edge, and costs eat it.** The model beats chance before costs, but 14 bp per round trip (5 bp taker fee plus 2 bp slippage per side) wipes it out at every horizon tested.
+- **A filter cannot rescue a losing base strategy.** Meta-labeling improved the rule in 14 of 24 cells, but the rules themselves lost money (net PF 0.65 to 0.81).
+- **Funding carry works, but pays like a savings account.** It earned steady positive funding with tiny drawdowns, but after 38 bp per cycle and capital on both legs it returned under 3% a year, below a risk-free yield. Timing entries on funding levels did worse than staying in all the time.
 
-## Stage outcomes
+Details: [Stage 1 closeout](docs/stage-1-closeout.md) | [Stage 1b closeout](docs/stage-1b-closeout.md) | [Funding carry spec](SPEC-funding-carry.md) | [Lessons learned](docs/lessons-learned.md)
 
-| Stage | What | Status |
-|---|---|---|
-| 0. Data | Production candles and realized funding for both swaps from 2022-03 to 2026-12, gap-checked, with an outage mask | **Passed** (snapshot `stage-0-first`) |
-| 1. Model | CatBoost, purged walk-forward CV, net of costs, against buy-and-hold and a coin-flip baseline | **Failed** after 3 development rounds |
-| 1b. Meta-labeling | Deterministic side with a CatBoost trade filter | **Failed** after 1 development round |
-| 1c. Funding carry | Equal-notional long spot, short perpetual | **Failed**: R0 annualized 2.95% BTC / 2.62% ETH vs 5% hurdle |
-| 2. Engine | NautilusTrader backtest of the Stage 1 strategy | Cancelled |
-| 3. Demo | OKX demo trading, A/B test with and without the Jev gate | Cancelled |
-| 4. Live | Small live allocation, with explicit approval only | Cancelled |
+## The method (the reusable part)
 
-The development window ran from 2024-03-01 to 2025-09-01 UTC, exclusive of the end date.
+- **Predeclared everything.** Features, horizons, thresholds, costs, benchmarks, selection rule and gates were written into a spec and approved before any run. Each stage had a fixed budget of development rounds.
+- **A sealed holdout.** Data from 2025-09-01 onward was never read by any stage. It remains available for exactly one future pre-registered hypothesis.
+- **Purged walk-forward validation** with an embargo, never random K-fold on time series.
+- **Honest costs.** Taker fees, slippage, realized funding at actual settlement times, and an outage mask (the December 2022 OKX halt).
+- **Two baselines, same costs.** Funded buy-and-hold and 1,000 seeded coin flips (1,000 random-timing schedules for the carry).
+- **Reproducible runs.** Every input snapshot is pinned by SHA-256, and every evaluation was replayed offline with byte-identical output.
+- **Independent verification.** A separate reviewer recomputed every headline number from raw data with its own implementation before a verdict was recorded.
 
-- **Round 1 (`dm5-v1`):** 1h horizon, 12 features. The model shows real directional skill, but its gross edge is smaller than the 14 bp round-trip cost.
-- **Round 2 (`DM6_ROUND_FAIL`):** 1h, 4h and 8h horizons across 5 confidence thresholds. No candidate reached a net profit factor of 1 on both swaps.
-- **Round 3 (`DM7_ROUND_FAIL`):** 23 point-in-time features. The selected 8h cell at tau 0.55 missed all three gates on both swaps.
+The code was written by an AI coding agent and checked by an AI reviewer through file-based handoff, with the human approving every spec and gate decision.
 
-## Stage 1 gate
+## Data window
 
-Over at least 12 months out of sample, and on each swap, the model must:
+| Use | Window (UTC) |
+|---|---|
+| Stage 0 snapshot | 2022-03-01 to 2026-12-05 |
+| Stage 1 and 1b development | 2024-03-01 to 2025-09-01 (training from 2022-03) |
+| Stage 1c development | 2022-03-01 to 2025-09-01 |
+| Holdout (never read) | 2025-09-01 onward |
 
-- reach a net profit factor above 1.2 after taker fees (5 bp per fill), slippage (2 bp per fill) and realized funding;
-- beat funded buy-and-hold on net return per unit of maximum drawdown;
-- beat the 95th percentile of a 1,000-seed coin-flip baseline with the same costs.
+Instruments: BTC-USDT-SWAP and ETH-USDT-SWAP, plus BTC-USDT and ETH-USDT spot for the carry. Hourly candles and realized funding from OKX public endpoints.
 
-The holdout is scored at most once, and only after the development gates pass.
+## Original plan
+
+The idea ([IDEA.md](IDEA.md)) was a CatBoost direction model with Jev (an AI decision API) used only as a regime and news gate, never as the direction oracle, moving through staged gates: data, model, NautilusTrader backtest, OKX demo A/B test, then a small live account. Stage 1 never passed, so the engine, demo and live stages were cancelled and no real money was ever at risk. [SPEC.md](SPEC.md) is the capability map; module contracts are in the `SPEC-*.md` files.
 
 ## Layout
 
@@ -44,46 +51,47 @@ The holdout is scored at most once, and only after the development gates pass.
 src/okx_lab/
   market_data/          Stage 0: fetch, verify and snapshot candles, funding and instruments
   signal_dataset/       point-in-time features and cost-aware labels (schema v1: 12 features, v2: 23)
-  direction_model/      CatBoost walk-forward training with purge and embargo, label-free holdout exports
-  strategy_evaluation/  PnL engine, buy-and-hold and coin-flip benchmarks, candidate selection and gates
-tests/                  pytest suite (synthetic fixtures; real-data checks opt in via OKX_DATASET_CHECKPOINT=1)
+  direction_model/      CatBoost walk-forward training with purge and embargo
+  strategy_evaluation/  PnL engine, buy-and-hold and coin-flip benchmarks, selection and gates
+  meta_labeling/        Stage 1b: primary rules, barrier labels, CatBoost filter
+  funding_carry/        Stage 1c: carry engine, random-timing baseline, selection and verdict
+tests/                  pytest suite on synthetic fixtures (real-data checks opt in via OKX_DATASET_CHECKPOINT=1)
 tasks/                  plan, todo list and review notes
-task_state.md           running log of decisions and the next step
+task_state.md           running log of every decision
 ```
 
-`data/` (market snapshots) and `runs/` (datasets, models and evaluations) are gitignored and rebuilt by the commands below. All builds are deterministic, and each artifact is reproduced byte for byte by an offline replay.
+`data/` and `runs/` are not in the repo. Market data comes from OKX public endpoints; rebuild it with the commands below.
 
-## Setup
+## Reproduce
 
-Windows, Python 3.11:
+Python 3.11:
 
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e ".[dev,model]"
-.\.venv\Scripts\python.exe -m pytest -q
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -e ".[dev,model]"     # .venv/bin/python on Linux/macOS
+python -m pytest -q
 ```
-
-## Pipeline
 
 Each module is a CLI (`python -m okx_lab.<module> --help`):
 
-```powershell
-python -m okx_lab.market_data fetch | verify | instruments   # Stage 0 snapshot (public, unsigned endpoints)
+```bash
+python -m okx_lab.market_data fetch | verify | instruments
 python -m okx_lab.signal_dataset build --snapshot ... --horizon-hours {1,4,8} --schema-version {1,2} --output ...
 python -m okx_lab.direction_model preflight | run --dataset ... --output ...
 python -m okx_lab.strategy_evaluation preflight | evaluate-development --snapshot ... --output ...
+python -m okx_lab.funding_carry preflight | evaluate-development --spot-snapshot ... --perpetual-snapshot ... --output ...
 ```
 
-The exact arguments and pinned SHA-256 digests for each run are in the module specs.
+Exact arguments and pinned digests are in the module specs. A fresh fetch can differ from the pinned snapshot if OKX revises history, and `preflight` checks the pinned digests before any evaluation.
 
-## Safety rules
+## Safety
 
-- No live trading code path exists until Stage 4 is explicitly approved. Every credentialed OKX client asserts demo mode before its first request.
-- Historical data uses unsigned public endpoints only.
-- API keys live only in `.env`, which is gitignored and never committed or logged. Demo and live keys use separate variable names (`OKX_DEMO_*` and `OKX_LIVE_*`).
-- A deterministic risk firewall that the model and Jev cannot override: isolated margin, at most 3x leverage, a 3% margin buffer, daily loss and drawdown kill switches, and stale-data and API-error guards.
-- Backtests never use news through Jev, because that would leak future information.
+No live trading code path exists. Historical data uses unsigned public endpoints only, and no exchange keys are needed to reproduce anything here.
+
+## Disclaimer
+
+Research only, not financial advice. Nothing here is a recommendation to trade.
 
 ## License
 
-Private research project. All rights reserved.
+TODO: choose a license before making the repo public.
